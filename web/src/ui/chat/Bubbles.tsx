@@ -1,8 +1,6 @@
 // Голосовое и кружок в ленте.
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { mmss } from '../../lib/format.ts';
-import { setChatStageInsets } from '../../lib/stageInsets.ts';
 import { type ChatMessage, markListened } from '../../state/chat.ts';
 import { loadDecrypted } from '../../state/media.ts';
 import { claimPlayback, cycleRate, releasePlayback, seekVoice, toggleVoice, usePlayer } from '../../state/player.ts';
@@ -89,75 +87,7 @@ export function VoiceBubble({
 
 const RING = 2 * Math.PI * 48;
 
-function VnoteFace({
-  videoRef,
-  url,
-  playing,
-  pos,
-  total,
-  loading,
-  thumb,
-  showPlay,
-  unheard,
-  onToggle,
-  onPlay,
-  onPause,
-  onTimeUpdate,
-  onEnded,
-}: {
-  videoRef: RefObject<HTMLVideoElement | null>;
-  url: string | null;
-  playing: boolean;
-  pos: number;
-  total: number;
-  loading: boolean;
-  thumb: string | null;
-  showPlay: boolean;
-  unheard: boolean;
-  onToggle: () => void;
-  onPlay: () => void;
-  onPause: () => void;
-  onTimeUpdate: (t: number) => void;
-  onEnded: () => void;
-}) {
-  return (
-    <>
-      {thumb && !url && <img className="vnote-thumb" src={thumb} alt="" />}
-      {url && (
-        <video
-          ref={videoRef}
-          src={url}
-          playsInline
-          preload="auto"
-          onPlay={onPlay}
-          onPause={onPause}
-          onTimeUpdate={(e) => onTimeUpdate(e.currentTarget.currentTime)}
-          onEnded={() => onEnded()}
-        />
-      )}
-      <svg className="vnote-ring" viewBox="0 0 100 100" aria-hidden="true">
-        <circle
-          cx="50"
-          cy="50"
-          r="48"
-          strokeDasharray={RING}
-          strokeDashoffset={RING * (1 - Math.min(1, pos / total))}
-          style={{ opacity: playing || pos > 0 ? 1 : 0 }}
-        />
-      </svg>
-      {showPlay && !playing && (
-        <span className="vnote-play" onClick={(e) => (e.stopPropagation(), void onToggle())}>
-          {loading ? <span className="spinner small" /> : <IconPlay size={30} />}
-        </span>
-      )}
-      <span className="vnote-dur">
-        {unheard && <i className="unheard inline" title="Не просмотрено" />}
-        {playing || pos > 0 ? mmss(pos) : mmss(total)}
-      </span>
-    </>
-  );
-}
-
+/** Кружок: по нажатию растёт в ленте почти на всю ширину чата, как в Telegram. */
 export function VideoNoteBubble({
   m,
   media,
@@ -174,12 +104,17 @@ export function VideoNoteBubble({
   const [blob, setBlob] = useState<Blob | null>(null);
   const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [stage, setStage] = useState(false);
+  const [big, setBig] = useState(false);
   const [pos, setPos] = useState(0);
   const want = useRef(false);
+  const root = useRef<HTMLButtonElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const url = useObjectUrl(blob);
-  const stop = useCallback(() => video.current?.pause(), []);
+  // Заиграло другое голосовое или кружок: этот останавливается и сжимается обратно.
+  const stop = useCallback(() => {
+    video.current?.pause();
+    setBig(false);
+  }, []);
   const safeThumb = thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(thumb) ? thumb : null;
 
   useEffect(() => () => releasePlayback(stop), [stop]);
@@ -191,112 +126,84 @@ export function VideoNoteBubble({
     }
   }, [url]);
 
-  useLayoutEffect(() => {
-    if (!stage) return;
-    return setChatStageInsets();
-  }, [stage]);
-
+  // Вырос — показываем целиком, когда закончится анимация размера.
   useEffect(() => {
-    if (stage && url) void video.current?.play().catch(() => {});
-  }, [stage, url]);
-
-  const closeStage = useCallback(() => {
-    video.current?.pause();
-    setStage(false);
-  }, []);
+    if (!big) return;
+    const t = window.setTimeout(() => root.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 320);
+    return () => clearTimeout(t);
+  }, [big]);
 
   const toggle = async () => {
     const el = video.current;
     if (blob && el) {
       if (el.paused) {
-        setStage(true);
+        setBig(true);
         void el.play().catch(() => {});
-      } else {
-        el.pause();
-      }
+      } else el.pause();
       return;
     }
     if (loading) return;
+    setBig(true);
     setLoading(true);
     try {
       want.current = true;
       setBlob(await loadDecrypted(media, mime));
-      setStage(true);
     } catch {
       want.current = false;
+      setBig(false);
       toast('Не удалось открыть кружок');
     }
     setLoading(false);
   };
 
-  const onPlay = () => {
-    claimPlayback(stop);
-    setPlaying(true);
-    setStage(true);
-  };
-
-  const onEnded = () => {
-    markListened(m.id);
-    releasePlayback(stop);
-    setPlaying(false);
-    setStage(false);
-    setPos(0);
-    if (video.current) video.current.currentTime = 0;
-  };
-
   const total = Math.max(0.1, dur);
-  const shell = typeof document !== 'undefined' ? document.querySelector('.shell') : null;
-  const face = (large: boolean) => (
-    <VnoteFace
-      videoRef={video}
-      url={url}
-      playing={playing}
-      pos={pos}
-      total={total}
-      loading={loading}
-      thumb={safeThumb}
-      showPlay={!large}
-      unheard={!m.listenedAt}
-      onToggle={toggle}
-      onPlay={onPlay}
-      onPause={() => setPlaying(false)}
-      onTimeUpdate={setPos}
-      onEnded={onEnded}
-    />
-  );
-
   return (
-    <>
-      <button
-        type="button"
-        className={`vnote ${stage ? 'vnote-ghost' : ''}`}
-        aria-label={playing ? 'Пауза' : 'Смотреть кружок'}
-        onClick={() => void toggle()}
-      >
-        {stage ? safeThumb && <img className="vnote-thumb" src={safeThumb} alt="" /> : face(false)}
-      </button>
-      {stage &&
-        url &&
-        shell &&
-        createPortal(
-          <div className="vnote-stage" onClick={closeStage} role="presentation">
-            <button
-              type="button"
-              className="vnote vnote-large"
-              aria-label={playing ? 'Пауза' : 'Смотреть кружок'}
-              onClick={(e) => {
-                e.stopPropagation();
-                const el = video.current;
-                if (!el) return;
-                if (el.paused) void el.play().catch(() => {});
-                else el.pause();
-              }}
-            >
-              {face(true)}
-            </button>
-          </div>,
-          shell,
-        )}
-    </>
+    <button
+      ref={root}
+      type="button"
+      className={`vnote ${big ? 'big' : ''}`}
+      aria-label={playing ? 'Пауза' : 'Смотреть кружок'}
+      onClick={() => void toggle()}
+    >
+      {safeThumb && !url && <img className="vnote-thumb" src={safeThumb} alt="" />}
+      {url && (
+        <video
+          ref={video}
+          src={url}
+          playsInline
+          preload="auto"
+          onPlay={() => {
+            claimPlayback(stop);
+            setPlaying(true);
+          }}
+          onPause={() => setPlaying(false)}
+          onTimeUpdate={(e) => setPos(e.currentTarget.currentTime)}
+          onEnded={(e) => {
+            markListened(m.id);
+            releasePlayback(stop);
+            e.currentTarget.currentTime = 0;
+            setPos(0);
+            setBig(false);
+          }}
+        />
+      )}
+      <svg className="vnote-ring" viewBox="0 0 100 100" aria-hidden="true">
+        <circle
+          cx="50"
+          cy="50"
+          r="48"
+          strokeDasharray={RING}
+          strokeDashoffset={RING * (1 - Math.min(1, pos / total))}
+          style={{ opacity: playing || pos > 0 ? 1 : 0 }}
+        />
+      </svg>
+      {!playing && (
+        <span className="vnote-play">{loading ? <span className="spinner small" /> : <IconPlay size={30} />}</span>
+      )}
+      <span className="vnote-dur">
+        {!m.listenedAt && <i className="unheard inline" title="Не просмотрено" />}
+        {playing || pos > 0 ? mmss(pos) : mmss(dur)}
+      </span>
+    </button>
   );
 }

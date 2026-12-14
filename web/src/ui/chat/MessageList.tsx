@@ -238,7 +238,7 @@ const Message = memo(function Message({
   };
   return (
     <div
-      className={`msg ${mine ? 'mine' : 'theirs'} ${bare ? 'bare' : ''} ${tail ? 'tail' : ''} ${overlay ? 'over' : ''} ${fresh ? 'fresh' : ''}`}
+      className={`msg ${mine ? 'mine' : 'theirs'} ${c.kind === 'video_note' ? 'note' : ''} ${bare ? 'bare' : ''} ${tail ? 'tail' : ''} ${overlay ? 'over' : ''} ${fresh ? 'fresh' : ''}`}
       data-id={m.id}
       onPointerDown={(e) => {
         if (e.button > 0) return;

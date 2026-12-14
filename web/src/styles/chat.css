@@ -363,51 +363,16 @@
 
 /* ——— Кружок ——— */
 
-.msg:has(> .vnote) {
-  margin-top: 14px;
+.msg.note {
+  margin-top: 18px;
 }
 
-.msg.tail:has(> .vnote) {
-  margin-bottom: 12px;
+.msg.note.tail {
+  margin-bottom: 14px;
 }
 
-.vnote-stage {
-  position: absolute;
-  z-index: 26;
-  top: var(--chat-stage-top, 0);
-  left: 0;
-  right: 0;
-  bottom: var(--chat-stage-bottom, 64px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12px;
-  box-sizing: border-box;
-  background: rgba(8, 9, 14, 0.88);
-  animation: vnote-stage-in 0.28s var(--ease-out);
-}
-
-@keyframes vnote-stage-in {
-  from {
-    opacity: 0;
-  }
-}
-
-.vnote-large {
-  width: min(88vw, 360px) !important;
-  flex: none;
-  animation: vnote-grow 0.32s var(--ease-out);
-}
-
-@keyframes vnote-grow {
-  from {
-    transform: scale(0.72);
-    opacity: 0.85;
-  }
-}
-
-.vnote-ghost {
-  opacity: 0.4;
+.msg.note:has(> .vnote.big) {
+  max-width: 100%;
 }
 
 .vnote {
@@ -419,6 +384,11 @@
   background: var(--surface-3);
   display: block;
   isolation: isolate;
+  transition: width 0.3s var(--ease-out);
+}
+
+.vnote.big {
+  width: min(calc(100vw - 36px), 500px);
 }
 
 .vnote video,
