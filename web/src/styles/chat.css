@@ -519,9 +519,10 @@
 .composer {
   flex: none;
   position: relative;
-  z-index: 21;
+  z-index: 30;
   background: var(--surface);
   border-top: 1px solid var(--line);
+  overflow: visible;
 }
 
 .chat.compact .composer {
@@ -578,7 +579,8 @@
 }
 
 .send-btn.rec.live {
-  transform: scale(1.35);
+  /* Выше панели вкладок: иначе низ круга обрезается краем экрана. */
+  transform: translateY(-18px) scale(1.35);
   background: var(--accent-strong);
 }
 

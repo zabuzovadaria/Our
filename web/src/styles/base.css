@@ -123,17 +123,22 @@ html.keyboard {
 
 .shell {
   position: fixed;
-  top: var(--vv-top);
+  top: 0;
   left: 0;
   right: 0;
   width: 100%;
-  height: var(--vv-height);
+  height: 100dvh;
   max-width: 560px;
   margin-inline: auto;
   display: flex;
   flex-direction: column;
   background: var(--bg);
   overflow: hidden;
+}
+
+html.keyboard .shell {
+  top: var(--vv-top);
+  height: var(--vv-height);
 }
 
 @media (min-width: 600px) {

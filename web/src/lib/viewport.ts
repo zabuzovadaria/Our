@@ -20,9 +20,14 @@ export function bindViewport(): void {
     const settling = !open && Date.now() < settleUntil && visible < full - 40;
     if (!open && !settling) full = Math.max(visible, window.innerHeight);
     root.classList.toggle('keyboard', open);
-    root.style.setProperty('--vv-top', open ? `${Math.round(offset)}px` : '0px');
-    root.style.setProperty('--vv-height', `${open ? height : full}px`);
-    if (!open && offset > 1) window.scrollTo(0, 0);
+    if (open) {
+      root.style.setProperty('--vv-top', `${Math.round(offset)}px`);
+      root.style.setProperty('--vv-height', `${height}px`);
+    } else {
+      root.style.removeProperty('--vv-top');
+      root.style.removeProperty('--vv-height');
+      if (offset > 1) window.scrollTo(0, 0);
+    }
   };
 
   apply();
