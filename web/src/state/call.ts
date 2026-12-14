@@ -88,8 +88,6 @@ function audioConstraints(): MediaTrackConstraints {
 function videoConstraints(facing: Facing): MediaTrackConstraints {
   const id = devicePrefs.get('cam');
   return {
-    width: { ideal: 960 },
-    height: { ideal: 720 },
     frameRate: { ideal: 30, max: 30 },
     // Выбранная камера действует, пока человек не нажал «сменить камеру».
     ...(id && facing === 'user' ? { deviceId: { ideal: id } } : { facingMode: { ideal: facing } }),

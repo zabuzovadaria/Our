@@ -88,10 +88,8 @@ export async function startRecording(kind: RecordKind): Promise<ActiveRecording>
       : {
           audio,
           video: {
+            // Без размеров кадра: на iPhone они дают приближение или сплющенную картинку.
             facingMode: 'user',
-            // 4:3 — родной кадр фронталки: без зума и без обрезки до 16:9, которая выглядит как приближение.
-            width: { ideal: 960 },
-            height: { ideal: 720 },
             frameRate: { ideal: 30, max: 30 },
           },
         },
