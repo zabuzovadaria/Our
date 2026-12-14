@@ -72,15 +72,23 @@ function NotePreview({
     const shell = composer?.closest('.shell');
     if (!composer || !shell) return;
     const apply = () => {
-      const clear = shell.getBoundingClientRect().bottom - composer.getBoundingClientRect().top;
-      document.documentElement.style.setProperty('--note-clear', `${Math.max(0, Math.round(clear))}px`);
+      const shellBox = shell.getBoundingClientRect();
+      const composerBox = composer.getBoundingClientRect();
+      const head = shell.querySelector('.chat-head, .chat-sheet-head');
+      const topInset = head ? Math.max(0, Math.round(head.getBoundingClientRect().bottom - shellBox.top)) : 0;
+      const bottomInset = Math.max(0, Math.round(shellBox.bottom - composerBox.top));
+      const root = document.documentElement;
+      root.style.setProperty('--note-inset-top', `${topInset}px`);
+      root.style.setProperty('--note-inset-bottom', `${bottomInset}px`);
     };
     apply();
     const vv = window.visualViewport;
     vv?.addEventListener('resize', apply);
     window.addEventListener('resize', apply);
     return () => {
-      document.documentElement.style.removeProperty('--note-clear');
+      const root = document.documentElement;
+      root.style.removeProperty('--note-inset-top');
+      root.style.removeProperty('--note-inset-bottom');
       vv?.removeEventListener('resize', apply);
       window.removeEventListener('resize', apply);
     };
@@ -92,7 +100,9 @@ function NotePreview({
   return createPortal(
     <div className="note-preview" aria-hidden="true">
       <div className="note-circle">
-        <video ref={videoRef} autoPlay muted playsInline />
+        <div className="note-mirror">
+          <video ref={videoRef} autoPlay muted playsInline />
+        </div>
         <svg viewBox="0 0 100 100">
           <circle cx="50" cy="50" r="48" strokeDasharray={ring} strokeDashoffset={ring * (1 - frac)} />
         </svg>

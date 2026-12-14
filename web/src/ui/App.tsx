@@ -103,12 +103,14 @@ function Main() {
         </div>
       )}
 
-      {talking && minimized && <MiniCall />}
-      {talking && !minimized && <CallScreen />}
-      {phase === 'incoming' && <IncomingCall />}
-      <Viewer />
-      <RemoteAudio />
-      <CallPip />
+      <div className="shell-float" aria-hidden={false}>
+        {talking && minimized && <MiniCall />}
+        {talking && !minimized && <CallScreen />}
+        {phase === 'incoming' && <IncomingCall />}
+        <Viewer />
+        <RemoteAudio />
+        <CallPip />
+      </div>
     </>
   );
 }

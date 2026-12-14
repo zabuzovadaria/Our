@@ -123,9 +123,11 @@ p {
 .shell {
   position: fixed;
   inset: 0;
+  box-sizing: border-box;
   width: 100%;
   max-width: 560px;
   margin-inline: auto;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -136,6 +138,7 @@ html.keyboard .shell {
   top: var(--app-top);
   bottom: auto;
   height: var(--app-h);
+  padding-bottom: 0;
 }
 
 .app-frame {
@@ -152,9 +155,22 @@ html.keyboard .shell {
   flex-direction: column;
 }
 
-/* Не участвуют в раскладке: иначе под меню появляется пустая полоса. */
-.shell audio,
-.shell .call-pip-src {
+/* Звонки и плеер поверх контента, не в колонке под меню. */
+.shell-float {
+  position: fixed;
+  inset: 0;
+  max-width: 560px;
+  margin-inline: auto;
+  pointer-events: none;
+  z-index: 50;
+}
+
+.shell-float > * {
+  pointer-events: auto;
+}
+
+.shell-float audio,
+.shell-float .call-pip-src {
   position: fixed;
   width: 0;
   height: 0;
@@ -360,8 +376,9 @@ textarea.input {
 
 .tabs {
   flex: none;
+  flex-shrink: 0;
   display: flex;
-  background: transparent;
+  background: var(--surface);
 }
 
 .tab {
