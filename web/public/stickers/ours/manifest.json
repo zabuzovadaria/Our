@@ -1,0 +1,56 @@
+{
+  "id": "ours",
+  "title": "наши",
+  "stickers": [
+    {
+      "id": "hug",
+      "file": "hug.webp",
+      "alt": "обнимаю"
+    },
+    {
+      "id": "kiss",
+      "file": "kiss.webp",
+      "alt": "целую"
+    },
+    {
+      "id": "love",
+      "file": "love.webp",
+      "alt": "люблю"
+    },
+    {
+      "id": "miss",
+      "file": "miss.webp",
+      "alt": "скучаю"
+    },
+    {
+      "id": "morning",
+      "file": "morning.webp",
+      "alt": "доброе утро"
+    },
+    {
+      "id": "night",
+      "file": "night.webp",
+      "alt": "спокойной ночи"
+    },
+    {
+      "id": "yay",
+      "file": "yay.webp",
+      "alt": "ура"
+    },
+    {
+      "id": "sorry",
+      "file": "sorry.webp",
+      "alt": "прости"
+    },
+    {
+      "id": "laugh",
+      "file": "laugh.webp",
+      "alt": "смешно"
+    },
+    {
+      "id": "angry",
+      "file": "angry.webp",
+      "alt": "злюсь"
+    }
+  ]
+}

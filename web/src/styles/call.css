@@ -1,0 +1,255 @@
+.pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.call {
+  position: absolute;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(120% 80% at 50% 0%, #4a241f 0%, #1a100e 60%, #0f0a09 100%);
+  color: #fff7f3;
+  padding: calc(10px + var(--safe-top)) 16px calc(24px + var(--safe-bottom));
+  animation: fade-in 0.18s;
+}
+
+.call-remote {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+
+.call.with-video::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 240px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.7));
+  pointer-events: none;
+}
+
+.call-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.call-min {
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.call-e2e {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.call-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  position: relative;
+  z-index: 2;
+}
+
+.call-center h2 {
+  font-size: 28px;
+  margin-top: 14px;
+}
+
+.call-status {
+  color: rgba(255, 255, 255, 0.72);
+  font-variant-numeric: tabular-nums;
+  min-height: 1.4em;
+}
+
+.call-pulse {
+  border-radius: 50%;
+  animation: call-pulse 1.8s ease-out infinite;
+}
+
+@keyframes call-pulse {
+  0% {
+    box-shadow:
+      0 0 0 0 rgba(255, 117, 102, 0.45),
+      0 0 0 0 rgba(255, 117, 102, 0.25);
+  }
+  100% {
+    box-shadow:
+      0 0 0 26px rgba(255, 117, 102, 0),
+      0 0 0 52px rgba(255, 117, 102, 0);
+  }
+}
+
+.call-strip {
+  position: relative;
+  z-index: 2;
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  flex: 1;
+}
+
+.call-strip span {
+  font-size: 14px;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.call-note {
+  position: relative;
+  z-index: 2;
+  align-self: center;
+  margin-bottom: 14px;
+  padding: 6px 14px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.5);
+  font-size: 13.5px;
+}
+
+.call-self {
+  position: absolute;
+  z-index: 3;
+  right: 14px;
+  top: calc(70px + var(--safe-top));
+  width: 104px;
+  height: 148px;
+  object-fit: cover;
+  border-radius: 16px;
+  background: #000;
+  box-shadow: var(--shadow);
+}
+
+.mirror {
+  transform: scaleX(-1);
+}
+
+.call-controls {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.call-controls.answer {
+  justify-content: space-around;
+  padding-bottom: 20px;
+}
+
+.call-controls.answer > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.call-btn {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.call-btn.off {
+  background: #fff;
+  color: #2a1b16;
+}
+
+.call-btn.end {
+  background: #f0453a;
+  width: 68px;
+  height: 68px;
+}
+
+.call-btn.accept {
+  background: #36c26e;
+  width: 68px;
+  height: 68px;
+}
+
+.heart-btn.in-call {
+  width: 60px;
+  height: 60px;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: none;
+}
+
+/* ——— Маленькое окно ——— */
+
+.mini-call {
+  position: absolute;
+  z-index: 65;
+  right: 10px;
+  top: calc(66px + var(--safe-top));
+  width: 112px;
+  height: 150px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(160deg, #5a2a24, #2a1613);
+  color: #fff;
+  box-shadow: var(--shadow);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.mini-call video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mini-face {
+  margin-bottom: 18px;
+}
+
+.mini-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 14px 6px 8px;
+  font-size: 11.5px;
+  text-align: center;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.65));
+  font-variant-numeric: tabular-nums;
+}

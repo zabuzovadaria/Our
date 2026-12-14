@@ -1,0 +1,856 @@
+.chat-head {
+  gap: 10px;
+  padding-left: 14px;
+}
+
+.chat-who {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.chat-who b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-who span {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.chat-who span.on {
+  color: var(--accent);
+}
+
+/* ——— Лента ——— */
+
+.list-wrap {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.list-scroll {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  /* Снизу место под кнопку «Сердечко»: она не должна закрывать последнее сообщение. */
+  padding: 10px 10px 70px;
+  overflow-x: hidden;
+  overflow-anchor: none;
+}
+
+/* Короткая переписка прижата к низу без margin-top:auto на :first-child —
+   иначе при подгрузке истории спиннер становится первым ребёнком и ломает сетку. */
+.list-inner {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.list-loading {
+  display: grid;
+  place-items: center;
+  padding: 10px;
+}
+
+.list-empty {
+  margin: auto;
+  max-width: 280px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 24px 0;
+}
+
+.list-empty .icon {
+  color: var(--accent);
+  opacity: 0.8;
+}
+
+.list-down {
+  position: absolute;
+  right: 15px;
+  bottom: 76px;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow);
+}
+
+.day,
+.sys {
+  align-self: center;
+  margin: 10px 0 6px;
+}
+
+.day span,
+.sys span {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.sys {
+  margin: 6px 0;
+}
+
+.msg {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 82%;
+  align-self: flex-start;
+  align-items: flex-start;
+}
+
+.msg.mine {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.msg.tail {
+  margin-bottom: 8px;
+}
+
+.bubble {
+  padding: 8px 12px;
+  border-radius: 18px;
+  background: var(--theirs);
+  color: var(--text);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12);
+}
+
+.msg.theirs.tail .bubble {
+  border-bottom-left-radius: 6px;
+}
+
+.msg.mine .bubble {
+  background: var(--mine);
+  color: var(--mine-text);
+}
+
+.msg.mine.tail .bubble {
+  border-bottom-right-radius: 6px;
+}
+
+.bubble.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.bubble.broken {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+  font-size: 14px;
+  font-style: italic;
+}
+
+.msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 0;
+  font-size: 11.5px;
+  color: var(--faint);
+}
+
+.st {
+  display: inline-flex;
+}
+
+.st.read {
+  color: var(--accent);
+}
+
+.msg-failed {
+  padding: 4px 6px;
+  font-size: 12.5px;
+  color: var(--danger);
+  min-height: 28px;
+}
+
+.sticker {
+  width: 152px;
+  height: 152px;
+  display: block;
+}
+
+.sticker-media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+}
+
+.sticker-media img,
+.sticker-media video {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.sticker-tgs svg {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.heart-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface-2) 30%);
+  color: var(--accent-strong);
+  font-weight: 700;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 2px 8px rgba(0, 0, 0, 0.14);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.heart-line .icon {
+  color: var(--accent);
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.12));
+}
+
+.heart-line span {
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+
+.msg.mine .heart-line {
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface-2) 76%);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+/* ——— Голосовое ——— */
+
+.bubble.media {
+  padding: 8px 12px 6px 8px;
+}
+
+.voice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 220px;
+}
+
+.voice-play {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.unheard {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--theirs);
+}
+
+.msg.mine .unheard {
+  border-color: var(--mine);
+  background: var(--mine-text);
+}
+
+.unheard.inline {
+  position: static;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border: 0;
+  background: #fff;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.voice-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.voice-wave {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.voice-wave i {
+  flex: 1;
+  min-width: 2px;
+  max-width: 4px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.32;
+}
+
+.voice-wave i.on {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.msg.mine .voice-wave i.on {
+  background: var(--mine-text);
+}
+
+.voice-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  opacity: 0.75;
+  min-height: 20px;
+}
+
+.voice-rate {
+  padding: 1px 8px;
+  border-radius: 9px;
+  background: rgba(127, 127, 127, 0.25);
+  font-weight: 700;
+  font-size: 12px;
+  min-width: 40px;
+  min-height: 22px;
+}
+
+.spinner.small {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+}
+
+/* ——— Кружок ——— */
+
+.vnote {
+  position: relative;
+  width: min(62vw, 232px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--surface-3);
+  display: block;
+  isolation: isolate;
+}
+
+.vnote video,
+.vnote-thumb {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+.vnote-thumb {
+  filter: blur(6px);
+  transform: scale(1.1);
+}
+
+.vnote-ring,
+.note-circle svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.vnote-ring circle,
+.note-circle circle {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.25s linear;
+}
+
+.vnote-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.vnote-dur {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  padding: 2px 9px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ——— Поле ввода ——— */
+
+.composer {
+  flex: none;
+  position: relative;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+}
+
+.chat.compact .composer {
+  padding-bottom: var(--safe-bottom);
+}
+
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+.composer-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 132px;
+  margin: 2px 0;
+  padding: 10px 14px;
+  border: 0;
+  outline: none;
+  resize: none;
+  border-radius: 22px;
+  background: var(--surface-2);
+  line-height: 1.5;
+}
+
+.send-btn {
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.send-btn.rec {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.send-btn.rec.off {
+  background: var(--surface-3);
+  color: var(--faint);
+}
+
+.send-btn.rec.live {
+  transform: scale(1.35);
+  background: var(--accent-strong);
+}
+
+.rec-wrap {
+  position: relative;
+  flex: none;
+}
+
+.rec-lock {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  width: 38px;
+  height: 56px;
+  border-radius: 19px;
+  background: var(--surface-3);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow);
+  animation: lock-hint 1.2s ease-in-out infinite;
+}
+
+@keyframes lock-hint {
+  50% {
+    transform: translate(-50%, -6px);
+  }
+}
+
+.rec-bar {
+  flex: 1;
+  min-width: 0;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 10px;
+}
+
+.rec-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: rec-blink 1s steps(2, start) infinite;
+  flex: none;
+}
+
+@keyframes rec-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.rec-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-width: 42px;
+}
+
+.rec-hint {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.icon-btn.danger {
+  color: var(--danger);
+}
+
+.note-preview {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 100vh;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.note-circle {
+  position: relative;
+  width: min(72vw, 300px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #000;
+}
+
+.note-circle video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+/* ——— Сердечко ——— */
+
+.heart-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  box-shadow:
+    var(--shadow),
+    inset 0 0 0 1px var(--line);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  flex: none;
+}
+
+.heart-btn.floating {
+  position: absolute;
+  right: 10px;
+  bottom: calc(100% + 10px);
+  z-index: 4;
+}
+
+.heart-btn span {
+  display: grid;
+}
+
+.heart-btn .pop {
+  animation: heart-pop 0.3s ease-out;
+}
+
+@keyframes heart-pop {
+  40% {
+    transform: scale(1.35);
+  }
+}
+
+.heart-btn.held {
+  background: var(--accent);
+  color: #fff;
+}
+
+.heart-btn.held span {
+  animation: heart-beat 0.6s ease-in-out infinite;
+}
+
+@keyframes heart-beat {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  15% {
+    transform: scale(1.3);
+  }
+  30% {
+    transform: scale(1.05);
+  }
+  45% {
+    transform: scale(1.25);
+  }
+}
+
+/* ——— Панель эмодзи и стикеров ——— */
+
+/* Шторка эмодзи: как клавиатура на iPhone — выезд снизу с мягкой остановкой. */
+.panel-shell {
+  --panel-dur: 0.35s;
+  --panel-ease: cubic-bezier(0.32, 0.72, 0, 1);
+  display: grid;
+  grid-template-rows: 0fr;
+  overflow: hidden;
+  transition: grid-template-rows var(--panel-dur) var(--panel-ease);
+}
+
+.panel-shell.open {
+  grid-template-rows: 1fr;
+}
+
+.panel-inner {
+  overflow: hidden;
+  min-height: 0;
+  transform: translate3d(0, 100%, 0);
+  transition: transform var(--panel-dur) var(--panel-ease);
+  will-change: transform;
+}
+
+.panel-shell.open .panel-inner {
+  transform: translate3d(0, 0, 0);
+}
+
+.panel {
+  height: min(42dvh, 320px);
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+  padding-bottom: 0;
+}
+
+.sticker-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sticker-packs {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  padding: 8px 10px 4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.sticker-packs::-webkit-scrollbar {
+  display: none;
+}
+
+.sticker-pack-tab {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  background: var(--surface-2);
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.sticker-pack-tab[aria-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.sticker-pack-tab:active {
+  transform: scale(0.94);
+}
+
+.sticker-pack-tab .sticker-media {
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.panel-scroll {
+  padding: 4px 10px 10px;
+}
+
+.panel-title {
+  padding: 10px 4px 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.panel-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  padding: 20px;
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+}
+
+.emoji-grid button {
+  height: 44px;
+  font-size: 27px;
+  line-height: 1;
+  border-radius: 10px;
+}
+
+.emoji-grid button:active,
+.sticker-grid button:active {
+  background: var(--surface-2);
+}
+
+.sticker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+}
+
+.sticker-grid button {
+  aspect-ratio: 1;
+  border-radius: 14px;
+  padding: 6px;
+}
+
+.sticker-grid .sticker-media {
+  width: 100%;
+  height: 100%;
+}
+
+.panel-tabs {
+  flex: none;
+  display: flex;
+  border-top: 1px solid var(--line);
+}
+
+.panel-tabs button {
+  flex: 1;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.panel-tabs button[aria-selected='true'] {
+  color: var(--accent);
+}
+
+/* ——— Вопрос про уведомления ——— */
+
+.push-prompt {
+  flex: none;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 0 10px 8px;
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--surface-2);
+  font-size: 14px;
+}
+
+.push-prompt .icon {
+  color: var(--accent);
+}
+
+.push-prompt .btn {
+  min-height: 40px;
+  font-size: 14px;
+}
+
+.push-prompt .btn.primary {
+  grid-column: 1 / 3;
+}
+
+.push-prompt .btn.ghost {
+  grid-column: 1 / 3;
+  min-height: 32px;
+}

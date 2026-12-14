@@ -1,0 +1,311 @@
+/* ——— Стартовый экран ——— */
+
+.onb-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.onb-scroll {
+  position: relative;
+  z-index: 1;
+}
+
+/* Живые сердечки снизу: поднимаются и гаснут у верха зоны. */
+.onb-hearts {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  mask-image: linear-gradient(to top, #000 0%, #000 38%, transparent 72%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 38%, transparent 72%);
+}
+
+.onb-heart {
+  filter: hue-rotate(var(--hue, 0deg)) drop-shadow(0 3px 10px rgba(232, 120, 146, 0.32));
+  opacity: 0.85;
+}
+
+:root[data-theme='light'] .onb-heart {
+  opacity: 0.55;
+}
+
+.onb-home {
+  min-height: 100%;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  padding: calc(32px + var(--safe-top)) 24px calc(28px + var(--safe-bottom));
+}
+
+.onb-home > :not(.onb-chat) {
+  animation: rise-in 0.5s var(--ease-out) 0.9s backwards;
+}
+
+/* Маленькая переписка вместо логотипа: сразу видно, о чём приложение. */
+.onb-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 40px;
+}
+
+.onb-b {
+  align-self: flex-start;
+  max-width: 78%;
+  padding: 9px 14px;
+  border-radius: 18px 18px 18px 6px;
+  background: var(--theirs);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.12);
+  font-size: 15.5px;
+  transform-origin: 0 100%;
+  animation: msg-in 0.45s var(--spring) 0.15s backwards;
+}
+
+.onb-b.mine {
+  align-self: flex-end;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--mine);
+  color: var(--mine-text);
+  transform-origin: 100% 100%;
+  animation-delay: 0.55s;
+}
+
+.onb-b.heart {
+  padding: 0 4px;
+  background: none;
+  box-shadow: none;
+  color: var(--accent);
+  animation:
+    msg-in 0.45s var(--spring) 0.95s backwards,
+    logo-beat 2.8s ease-in-out 1.6s infinite;
+}
+
+.onb-title {
+  font-family: 'Onest', system-ui, -apple-system, sans-serif;
+  font-size: clamp(36px, 10.5vw, 46px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.028em;
+}
+
+.onb-title span {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.onb-tagline {
+  max-width: 320px;
+  color: var(--muted);
+  font-size: 16px;
+}
+
+.onb-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 30px;
+}
+
+.onb-home .onb-lock {
+  max-width: none;
+}
+
+@keyframes logo-beat {
+  0%,
+  40%,
+  100% {
+    transform: scale(1);
+  }
+  10% {
+    transform: scale(1.14);
+  }
+  22% {
+    transform: scale(1.04);
+  }
+  30% {
+    transform: scale(1.1);
+  }
+}
+
+.onb-notice {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 14px;
+  text-align: center;
+  max-width: 360px;
+}
+
+.onb-note {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 13.5px;
+  max-width: 420px;
+}
+
+.onb-home .onb-note {
+  margin-top: 14px;
+}
+
+.onb-lock {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  max-width: 340px;
+  margin-top: 18px;
+}
+
+.onb-lock .icon {
+  margin-top: 1px;
+}
+
+.onb-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 20px calc(24px + var(--safe-bottom));
+  max-width: 460px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+.screen > .scroll > .onb-body:first-child {
+  padding-top: calc(28px + var(--safe-top));
+}
+
+.topbar + .scroll > .onb-body {
+  padding-top: 20px;
+}
+
+.onb-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.onb-h {
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.onb-key {
+  font: 600 18px/1.7 ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.06em;
+  word-spacing: 0.3em;
+  text-align: center;
+  padding: 18px 14px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px dashed var(--accent);
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.onb-key-input {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.onb-ok {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(95, 206, 145, 0.14);
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.onb-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  min-height: 64px;
+  justify-content: center;
+}
+
+.onb-choice:active {
+  background: var(--surface-2);
+}
+
+.onb-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.onb-link {
+  font: 13px/1.5 ui-monospace, 'SF Mono', Menlo, monospace;
+  word-break: break-all;
+  color: var(--muted);
+  max-height: 4.5em;
+  overflow: hidden;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.onb-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.onb-row .btn {
+  flex: 1;
+  padding: 0 12px;
+}
+
+.onb-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px;
+}
+
+.onb-shield {
+  width: 84px;
+  height: 84px;
+  margin: 12px auto 0;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+}
+
+.splash {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+
+.splash .icon {
+  animation: splash 1.2s ease-in-out infinite;
+}
+
+@keyframes splash {
+  50% {
+    transform: scale(1.12);
+  }
+}

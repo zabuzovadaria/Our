@@ -1,0 +1,227 @@
+// Комната кино. Ссылка и состояние плеера уходят закрытым блоком: сервер видит только, что в комнате что-то произошло.
+import { create } from 'zustand';
+import type { CinemaRoom, HelloEvent, ServerEvent } from '../../../shared/types.ts';
+import { cinemaAad, openBlob, sealBlob } from '../lib/crypto.ts';
+import { type CinemaSource, parseCinemaLink } from '../lib/links.ts';
+import { socket } from '../lib/socket.ts';
+import { inCall } from './call.ts';
+import { sendText } from './chat.ts';
+import { getKey, pairId } from './session.ts';
+import { app, errorText, setApp, toast } from './store.ts';
+
+export interface Room {
+  url: string;
+  link: CinemaSource;
+  title: string | null;
+  /** Кто ведёт: его плеер — источник правды */
+  host: string;
+  status: 'waiting' | 'playing' | 'paused';
+  /** Секунда ролика на момент at (для YouTube) */
+  t: number;
+  /** Момент последнего события по часам сервера, мс */
+  at: number;
+}
+
+interface CinemaStore {
+  room: Room | null;
+  /** Я в комнате: плеер открыт */
+  joined: boolean;
+  /** Приглашение от партнёра, на которое ещё нет ответа */
+  invite: Room | null;
+  partnerIn: boolean;
+  /** Когда отсчёт дойдёт до нуля, по часам сервера */
+  countdownAt: number | null;
+  /** Показать «Созвониться и смотреть» */
+  offerCall: boolean;
+  /** Громкость фильма, 0…100 */
+  filmVolume: number;
+}
+
+const empty: CinemaStore = {
+  room: null,
+  joined: false,
+  invite: null,
+  partnerIn: false,
+  countdownAt: null,
+  offerCall: false,
+  filmVolume: 40,
+};
+
+export const useCinema = create<CinemaStore>(() => empty);
+const get = useCinema.getState;
+const set = useCinema.setState;
+
+export const COUNTDOWN_MS = 3600;
+
+const aad = (): string => cinemaAad(pairId());
+const seal = (v: unknown): Promise<string> => sealBlob(getKey(), v, aad());
+const open = <T>(blob: string): Promise<T> => openBlob<T>(getKey(), blob, aad());
+
+const partnerName = (): string => app().partner?.name ?? 'Партнёр';
+
+export function resetCinema(): void {
+  set({ ...empty, filmVolume: app().settings.cinemaVolume });
+  setApp({ cinemaChat: false });
+}
+
+/** Вставили ссылку: открываем комнату и зовём партнёра. */
+export async function openLink(text: string): Promise<boolean> {
+  const raw = text.trim();
+  if (!raw) return false;
+  const link = parseCinemaLink(raw);
+  if (!link) {
+    if (!/^https?:\/\/\S+$/i.test(raw) && !/^[\w-]+(\.[\w-]+)+\/\S*$/.test(raw)) {
+      toast('Вставьте ссылку на видео ВК или YouTube');
+      return false;
+    }
+    // Такую ссылку нельзя встроить: она уходит в чат обычным сообщением.
+    await sendText(`${raw}\nОбщего плеера для этой ссылки нет. Её можно открыть каждому у себя.`);
+    toast('Для этой ссылки общего плеера нет. Отправили её в чат');
+    return false;
+  }
+  if (!socket.open) {
+    toast('Нет сети. Кино откроется, когда связь вернётся');
+    return false;
+  }
+  const { url, ...source } = link;
+  const room: Room = {
+    url,
+    link: source,
+    title: null,
+    host: app().me!.id,
+    status: 'waiting',
+    t: source.source === 'youtube' ? source.start : 0,
+    at: socket.serverNow(),
+  };
+  try {
+    await socket.request({ t: 'cinema:set_link', blob: await seal(room) });
+  } catch (e) {
+    toast(errorText(e, 'Не удалось открыть кино'));
+    return false;
+  }
+  set({ ...empty, room, joined: true, filmVolume: app().settings.cinemaVolume });
+  return true;
+}
+
+export async function acceptInvite(): Promise<void> {
+  try {
+    const res = await socket.request<{ room: CinemaRoom }>({ t: 'cinema:accept' });
+    const room = await open<Room>(res.room.blob);
+    set({ room, joined: true, invite: null, partnerIn: true, filmVolume: app().settings.cinemaVolume });
+    setApp({ tab: 'cinema', settingsPage: null });
+    // Звонка ещё нет: предлагаем созвониться. Идущий звонок не трогаем.
+    if (!inCall() && app().settings.cinemaOfferCall) set({ offerCall: true });
+  } catch (e) {
+    set({ invite: null });
+    toast(errorText(e, 'Кино уже закрыто'));
+  }
+}
+
+export function declineInvite(): void {
+  socket.send({ t: 'cinema:decline' });
+  set({ invite: null });
+}
+
+export const dismissOfferCall = (): void => set({ offerCall: false });
+
+/** Ведущий меняет состояние: play, пауза, перемотка, название. */
+export async function pushRoom(patch: Partial<Room>): Promise<void> {
+  const room = get().room;
+  if (!room || !get().joined) return;
+  const next: Room = { ...room, ...patch, at: patch.at ?? socket.serverNow() };
+  set({ room: next });
+  if (socket.open) socket.send({ t: 'cinema:state', blob: await seal(next) });
+}
+
+/** «Начать вместе» и «Синхронизировать»: у обоих идёт отсчёт 3…2…1. */
+export async function startCountdown(): Promise<void> {
+  if (!socket.open) {
+    toast('Нет сети');
+    return;
+  }
+  const startAt = socket.serverNow() + COUNTDOWN_MS;
+  set({ countdownAt: startAt });
+  socket.send({ t: 'cinema:countdown', blob: await seal({ startAt }) });
+}
+
+export const clearCountdown = (): void => set({ countdownAt: null });
+
+/** Ведущий закрывает кино у обоих. Второй человек просто выходит из комнаты. */
+export function leaveCinema(close: boolean): void {
+  socket.send({ t: 'cinema:leave', close });
+  if (close) resetCinema();
+  else set({ joined: false, countdownAt: null, offerCall: false });
+  setApp({ cinemaChat: false });
+}
+
+export const setFilmVolume = (v: number): void => set({ filmVolume: Math.round(Math.min(100, Math.max(0, v))) });
+
+export async function handleCinemaEvent(ev: ServerEvent): Promise<void> {
+  const me = app().me?.id;
+  try {
+    switch (ev.t) {
+      case 'cinema:invite': {
+        const room = await open<Room>(ev.room.blob);
+        // Ссылку вставили с другого моего телефона: комната есть, но плеер здесь не открываем.
+        if (ev.room.setBy === me) set({ ...empty, room, filmVolume: get().filmVolume });
+        else set({ ...empty, room, invite: room, partnerIn: true, filmVolume: get().filmVolume });
+        return;
+      }
+      case 'cinema:state': {
+        const room = await open<Room>(ev.blob);
+        const cur = get().room;
+        if (cur && room.at < cur.at) return;
+        set({ room, invite: get().invite ? room : null });
+        return;
+      }
+      case 'cinema:countdown': {
+        const { startAt } = await open<{ startAt: number }>(ev.blob);
+        if (get().joined) set({ countdownAt: startAt });
+        return;
+      }
+      case 'cinema:accepted':
+        set({ partnerIn: true });
+        return;
+      case 'cinema:declined':
+        if (get().joined) toast(`${partnerName()}: не сейчас`);
+        return;
+      case 'cinema:left':
+        set({ partnerIn: false });
+        if (get().joined) toast(`${partnerName()} больше не в кино`);
+        return;
+      case 'cinema:closed': {
+        const was = get().joined;
+        resetCinema();
+        if (was) toast('Кино закрыто');
+        return;
+      }
+    }
+  } catch {
+    // Блок не расшифровался: он не от нашей пары. Комнату не открываем.
+  }
+}
+
+/** После переподключения сверяемся с сервером: комната могла закрыться или появиться. */
+export async function syncCinemaOnHello(hello: HelloEvent): Promise<void> {
+  const me = app().me?.id;
+  const remote = hello.cinema;
+  if (!remote) {
+    if (get().room) resetCinema();
+    return;
+  }
+  try {
+    const room = await open<Room>(remote.blob);
+    const amIn = !!me && remote.members.includes(me);
+    const partnerIn = remote.members.some((id) => id !== me);
+    const cur = get();
+    set({
+      room: cur.room && cur.room.at > room.at ? cur.room : room,
+      joined: amIn,
+      partnerIn,
+      invite: !amIn && remote.setBy !== me && !cur.room ? room : cur.invite,
+      filmVolume: cur.room ? cur.filmVolume : app().settings.cinemaVolume,
+    });
+  } catch {
+    // см. выше
+  }
+}

@@ -1,0 +1,222 @@
+/* Фоны чата: повторяющаяся плитка поверх мягкой заливки, как pattern-обои в Telegram. */
+
+html[data-wallpaper='cats'],
+.set-wall[data-preview='cats'] {
+  --wall-tile: url('/wallpapers/pattern-cats-dark.webp');
+  --wall-fill: linear-gradient(165deg, #171a28 0%, var(--bg) 52%, #14182a 100%);
+}
+html[data-wallpaper='hearts'],
+.set-wall[data-preview='hearts'] {
+  --wall-tile: url('/wallpapers/pattern-hearts-dark.webp');
+  --wall-fill: linear-gradient(165deg, #1a1728 0%, var(--bg) 52%, #1c1424 100%);
+}
+html[data-wallpaper='berries'],
+.set-wall[data-preview='berries'] {
+  --wall-tile: url('/wallpapers/pattern-berries-dark.webp');
+  --wall-fill: linear-gradient(165deg, #181a26 0%, var(--bg) 52%, #161c24 100%);
+}
+html[data-wallpaper='buns'],
+.set-wall[data-preview='buns'] {
+  --wall-tile: url('/wallpapers/pattern-buns-dark.webp');
+  --wall-fill: linear-gradient(165deg, #1a1924 0%, var(--bg) 52%, #18161e 100%);
+}
+html[data-wallpaper='capybara'],
+.set-wall[data-preview='capybara'] {
+  --wall-tile: url('/wallpapers/pattern-capybara-dark.webp');
+  --wall-fill: linear-gradient(165deg, #171c26 0%, var(--bg) 52%, #151a22 100%);
+}
+html[data-wallpaper='snow'],
+.set-wall[data-preview='snow'] {
+  --wall-tile: url('/wallpapers/pattern-snow-dark.webp');
+  --wall-fill: linear-gradient(165deg, #141c28 0%, var(--bg) 52%, #121822 100%);
+}
+
+html[data-theme='light'][data-wallpaper='cats'],
+html[data-theme='light'] .set-wall[data-preview='cats'] {
+  --wall-tile: url('/wallpapers/pattern-cats-light.webp');
+  --wall-fill: linear-gradient(165deg, #e8eaf4 0%, var(--bg) 52%, #ebe6f2 100%);
+}
+html[data-theme='light'][data-wallpaper='hearts'],
+html[data-theme='light'] .set-wall[data-preview='hearts'] {
+  --wall-tile: url('/wallpapers/pattern-hearts-light.webp');
+  --wall-fill: linear-gradient(165deg, #efe8f0 0%, var(--bg) 52%, #e8eaf6 100%);
+}
+html[data-theme='light'][data-wallpaper='berries'],
+html[data-theme='light'] .set-wall[data-preview='berries'] {
+  --wall-tile: url('/wallpapers/pattern-berries-light.webp');
+  --wall-fill: linear-gradient(165deg, #f0e8ec 0%, var(--bg) 52%, #e6eef0 100%);
+}
+html[data-theme='light'][data-wallpaper='buns'],
+html[data-theme='light'] .set-wall[data-preview='buns'] {
+  --wall-tile: url('/wallpapers/pattern-buns-light.webp');
+  --wall-fill: linear-gradient(165deg, #f2ebe6 0%, var(--bg) 52%, #ebe8f0 100%);
+}
+html[data-theme='light'][data-wallpaper='capybara'],
+html[data-theme='light'] .set-wall[data-preview='capybara'] {
+  --wall-tile: url('/wallpapers/pattern-capybara-light.webp');
+  --wall-fill: linear-gradient(165deg, #e8eef0 0%, var(--bg) 52%, #e6ebe8 100%);
+}
+html[data-theme='light'][data-wallpaper='snow'],
+html[data-theme='light'] .set-wall[data-preview='snow'] {
+  --wall-tile: url('/wallpapers/pattern-snow-light.webp');
+  --wall-fill: linear-gradient(165deg, #e4ecf6 0%, var(--bg) 52%, #e8eaf8 100%);
+}
+
+/* Размер плитки и прозрачность рисунка — только на сайте, файлы не трогаем. */
+html[data-wallpaper] {
+  --wall-size: 280px;
+  --wall-tile-opacity: 0.42;
+}
+
+:root[data-theme='light'][data-wallpaper] {
+  --wall-tile-opacity: 0.48;
+}
+
+/* Фон лежит под лентой: заливка + полупрозрачный узор сверху. */
+html[data-wallpaper] .screen.chat .list-wrap,
+.set-wall[data-preview]:not([data-preview='classic']):not([data-preview='custom']) {
+  position: relative;
+  isolation: isolate;
+  background: var(--wall-fill, var(--bg));
+}
+
+html[data-wallpaper] .screen.chat .list-wrap::before,
+.set-wall[data-preview]:not([data-preview='classic']):not([data-preview='custom'])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--wall-tile);
+  background-size: var(--wall-size);
+  background-repeat: repeat;
+  opacity: var(--wall-tile-opacity);
+}
+
+html[data-wallpaper] .screen.chat .list-wrap .list-scroll {
+  position: relative;
+  z-index: 1;
+}
+
+html[data-wallpaper] .screen.chat .list-wrap .list-down {
+  z-index: 2;
+}
+
+html[data-wallpaper='custom'] .screen.chat .list-wrap,
+.set-wall[data-preview='custom'] {
+  background: linear-gradient(var(--wall-dim), var(--wall-dim)), var(--wall-custom, none) center / cover no-repeat, var(--bg);
+}
+
+:root {
+  --wall-dim: rgba(0, 0, 0, 0.28);
+}
+
+:root[data-theme='light'] {
+  --wall-dim: rgba(255, 255, 255, 0.08);
+}
+
+.set-wall[data-preview='classic'] {
+  background: var(--bg);
+}
+
+.set-wall[data-preview]:not([data-preview='classic']):not([data-preview='custom']) > * {
+  position: relative;
+  z-index: 1;
+}
+
+.set-wall {
+  --wall-size: 140px;
+}
+
+/* Над рисунком подписи дат читаются на полупрозрачной «таблетке». */
+html[data-wallpaper] .day span,
+html[data-wallpaper] .sys span {
+  background: rgba(0, 0, 0, 0.32);
+  color: #fff;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-wallpaper] .msg:not(.over) .msg-meta {
+  text-shadow: 0 0 6px var(--bg);
+  color: var(--muted);
+}
+
+html[data-wallpaper] .list-empty {
+  padding: 22px 18px;
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* Пузыри на рисунке: плотнее и светлее, чтоб не терялись. */
+html[data-wallpaper] .screen.chat .bubble,
+html[data-wallpaper] .screen.chat .file-bubble {
+  backdrop-filter: blur(16px) saturate(1.12);
+  -webkit-backdrop-filter: blur(16px) saturate(1.12);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 2px 10px rgba(0, 0, 0, 0.22),
+    0 8px 24px rgba(0, 0, 0, 0.14);
+}
+
+html[data-wallpaper] .screen.chat .msg.theirs .bubble,
+html[data-wallpaper] .screen.chat .msg.theirs .file-bubble {
+  background: color-mix(in srgb, var(--surface-2) 82%, #ffffff 18%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 2px 10px rgba(0, 0, 0, 0.24);
+}
+
+html[data-wallpaper] .screen.chat .msg.mine .bubble,
+html[data-wallpaper] .screen.chat .msg.mine .file-bubble {
+  background: color-mix(in srgb, color-mix(in srgb, var(--mine) 72%, var(--accent) 28%) 78%, var(--surface-2) 22%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 2px 10px rgba(0, 0, 0, 0.2);
+}
+
+:root[data-theme='light'][data-wallpaper] .screen.chat .msg.theirs .bubble,
+:root[data-theme='light'][data-wallpaper] .screen.chat .msg.theirs .file-bubble {
+  background: color-mix(in srgb, #ffffff 94%, var(--surface-2) 6%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    0 2px 12px rgba(40, 48, 80, 0.12),
+    0 6px 18px rgba(40, 48, 80, 0.08);
+}
+
+:root[data-theme='light'][data-wallpaper] .screen.chat .msg.mine .bubble,
+:root[data-theme='light'][data-wallpaper] .screen.chat .msg.mine .file-bubble {
+  background: color-mix(in srgb, var(--mine) 78%, #ffffff 22%);
+}
+
+html[data-wallpaper] .screen.chat .msg.mine .voice-wave i.on {
+  background: var(--accent-strong);
+}
+
+html[data-wallpaper] .screen.chat .msg.mine .unheard {
+  border-color: color-mix(in srgb, var(--mine) 62%, var(--surface-2) 38%);
+}
+
+html[data-wallpaper] .screen.chat .heart-line {
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  background: color-mix(in srgb, var(--surface-2) 78%, var(--accent-soft) 22%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 12px rgba(0, 0, 0, 0.22);
+}
+
+html[data-wallpaper] .screen.chat .msg.mine .heart-line {
+  background: color-mix(in srgb, color-mix(in srgb, var(--mine) 65%, var(--accent) 35%) 55%, var(--surface-2) 45%);
+}
+
+:root[data-theme='light'][data-wallpaper] .screen.chat .heart-line {
+  background: color-mix(in srgb, #ffffff 88%, var(--accent-soft) 12%);
+  box-shadow: 0 2px 12px rgba(40, 48, 80, 0.14);
+}
+
+:root[data-theme='light'][data-wallpaper] .screen.chat .msg.mine .heart-line {
+  background: color-mix(in srgb, var(--mine) 72%, #ffffff 28%);
+}

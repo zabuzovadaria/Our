@@ -1,0 +1,27 @@
+{
+  "name": "our",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "npm run dev -w server",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "start": "npm run start -w server",
+    "typecheck": "npm run typecheck -w server && npm run typecheck -w web && tsc --noEmit -p scripts",
+    "test": "node --disable-warning=ExperimentalWarning scripts/e2e.ts",
+    "assets": "node scripts/make-assets.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6",
+    "ws": "^8.23.2"
+  }
+}

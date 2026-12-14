@@ -1,0 +1,336 @@
+/* Плавность: появление экранов и сообщений, отклик кнопок, пружинящие шторки. */
+
+:root {
+  --spring: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+}
+
+@keyframes slide-back {
+  from {
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+}
+
+@keyframes pane-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.995);
+  }
+}
+
+/* ——— Вкладки и страницы ——— */
+
+.pane:not([hidden]) {
+  animation: pane-in 0.28s var(--ease-out);
+}
+
+.screen.slide-in {
+  animation: slide-in 0.3s var(--ease-out);
+}
+
+.screen.slide-back {
+  animation: slide-back 0.26s var(--ease-out);
+}
+
+.onb-body > * {
+  animation: rise-in 0.45s var(--ease-out) backwards;
+}
+
+.onb-body > :nth-child(2) { animation-delay: 0.05s; }
+.onb-body > :nth-child(3) { animation-delay: 0.1s; }
+.onb-body > :nth-child(4) { animation-delay: 0.15s; }
+.onb-body > :nth-child(n + 5) { animation-delay: 0.2s; }
+
+.set-body > * {
+  animation: rise-in 0.4s var(--ease-out) backwards;
+}
+
+.set-body > :nth-child(2) { animation-delay: 0.04s; }
+.set-body > :nth-child(3) { animation-delay: 0.08s; }
+.set-body > :nth-child(n + 4) { animation-delay: 0.12s; }
+
+/* ——— Нижняя панель: плавающая, с «таблеткой» под активной вкладкой ——— */
+
+.tabs {
+  margin: 12px 10px calc(8px + var(--safe-bottom));
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(1.4);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+}
+
+.tab {
+  min-height: 52px;
+  border-radius: 20px;
+  transition: color 0.2s;
+  isolation: isolate;
+}
+
+.tab::before {
+  content: '';
+  position: absolute;
+  inset: 2px 8px;
+  border-radius: 18px;
+  background: var(--accent-soft);
+  z-index: -1;
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 0.2s,
+    transform 0.35s var(--spring);
+}
+
+.tab[aria-selected='true']::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.tab .icon {
+  transition: transform 0.35s var(--spring);
+}
+
+.tab[aria-selected='true'] .icon {
+  transform: translateY(-1px) scale(1.08);
+}
+
+.tab:active .icon {
+  transform: scale(0.88);
+}
+
+.badge {
+  animation: pop-in 0.3s var(--spring);
+}
+
+/* ——— Шапка ——— */
+
+.topbar {
+  border-bottom-color: transparent;
+  box-shadow: 0 1px 0 var(--line), 0 6px 18px rgba(0, 0, 0, 0.06);
+  position: relative;
+  z-index: 3;
+}
+
+/* ——— Сообщения ——— */
+
+.msg.fresh {
+  animation: msg-in 0.34s var(--spring);
+  transform-origin: 0 100%;
+}
+
+.msg.mine.fresh {
+  transform-origin: 100% 100%;
+}
+
+@keyframes msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.92);
+  }
+}
+
+.day,
+.sys {
+  animation: fade-in 0.3s;
+}
+
+.list-down {
+  animation: pop-in 0.25s var(--spring);
+  transition: transform 0.2s var(--spring);
+}
+
+.list-down:active {
+  transform: scale(0.9);
+}
+
+.list-empty {
+  animation: rise-in 0.5s var(--ease-out);
+}
+
+.list-empty .icon {
+  animation: logo-beat 2.4s ease-in-out infinite;
+}
+
+/* ——— Поле ввода ——— */
+
+.swap-in {
+  display: grid;
+  animation: swap-in 0.28s var(--spring);
+}
+
+@keyframes swap-in {
+  from {
+    opacity: 0;
+    transform: scale(0.5) rotate(-30deg);
+  }
+}
+
+.send-btn {
+  transition:
+    transform 0.2s var(--spring),
+    background 0.2s;
+}
+
+.send-btn:active:not(.rec) {
+  transform: scale(0.88);
+}
+
+.composer-input {
+  transition: box-shadow 0.2s;
+}
+
+.composer-input:focus {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.rec-bar {
+  animation: slide-in 0.2s var(--ease-out);
+}
+
+.heart-btn {
+  transition: transform 0.25s var(--spring);
+}
+
+.heart-btn:active {
+  transform: scale(0.9);
+}
+
+/* ——— Кнопки ——— */
+
+.icon-btn {
+  transition:
+    background 0.15s,
+    transform 0.2s var(--spring);
+}
+
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.9);
+}
+
+.btn {
+  transition:
+    transform 0.2s var(--spring),
+    background 0.15s,
+    box-shadow 0.2s,
+    filter 0.15s;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.set-row,
+.set-me,
+.onb-choice {
+  transition:
+    background 0.15s,
+    transform 0.2s var(--spring);
+}
+
+.set-row:active,
+.set-me:active,
+.onb-choice:active {
+  transform: scale(0.985);
+}
+
+.toggle::after {
+  transition: transform 0.3s var(--spring);
+}
+
+@media (hover: hover) {
+  .icon-btn:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+  .btn:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+  .tab:hover:not([aria-selected='true']) {
+    color: var(--muted);
+  }
+  .set-row:hover,
+  .att-item:hover,
+  .onb-choice:hover {
+    background: var(--surface-2);
+  }
+}
+
+/* ——— Шторки, окна, тост ——— */
+
+.backdrop {
+  background: rgba(0, 0, 0, 0.42);
+  animation: fade-in 0.2s ease-out;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.sheet {
+  animation: sheet-up 0.38s cubic-bezier(0.2, 1, 0.3, 1);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.dialog {
+  animation: dialog-pop 0.3s var(--spring);
+}
+
+@keyframes dialog-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.9) translateY(10px);
+  }
+}
+
+.toast {
+  animation: toast-spring 0.36s var(--spring);
+}
+
+@keyframes toast-spring {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.92);
+  }
+}
+
+.splash .icon {
+  color: var(--accent);
+  animation: logo-beat 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .onb-heart,
+  .onb-b.heart {
+    animation: none !important;
+  }
+  .panel-shell,
+  .panel-inner {
+    transition: none !important;
+  }
+}
