@@ -74,7 +74,7 @@ body,
 
 body {
   margin: 0;
-  background: var(--surface);
+  background: var(--bg);
   color: var(--text);
   font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -127,7 +127,6 @@ p {
   width: 100%;
   max-width: 560px;
   margin-inline: auto;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -138,7 +137,6 @@ html.keyboard .shell {
   top: var(--app-top);
   bottom: auto;
   height: var(--app-h);
-  padding-bottom: 0;
 }
 
 .app-frame {

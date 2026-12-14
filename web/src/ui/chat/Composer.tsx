@@ -1,6 +1,7 @@
 // Поле ввода: текст, эмодзи, стикеры, запись голосового и кружка.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { setChatStageInsets } from '../../lib/stageInsets.ts';
 import { vibrate } from '../../lib/feedback.ts';
 import { mmss } from '../../lib/format.ts';
 import { canVibrate } from '../../lib/platform.ts';
@@ -69,28 +70,25 @@ function NotePreview({
 
   useLayoutEffect(() => {
     const composer = composerRef.current;
-    const shell = composer?.closest('.shell');
-    if (!composer || !shell) return;
+    if (!composer) return () => {};
+    const clear = setChatStageInsets();
+    const shell = composer.closest('.shell');
+    if (!shell) return clear;
     const apply = () => {
       const shellBox = shell.getBoundingClientRect();
       const composerBox = composer.getBoundingClientRect();
-      const head = shell.querySelector('.chat-head, .chat-sheet-head');
-      const topInset = head ? Math.max(0, Math.round(head.getBoundingClientRect().bottom - shellBox.top)) : 0;
       const bottomInset = Math.max(0, Math.round(shellBox.bottom - composerBox.top));
-      const root = document.documentElement;
-      root.style.setProperty('--note-inset-top', `${topInset}px`);
-      root.style.setProperty('--note-inset-bottom', `${bottomInset}px`);
+      document.documentElement.style.setProperty('--note-inset-bottom', `${bottomInset}px`);
     };
     apply();
     const vv = window.visualViewport;
     vv?.addEventListener('resize', apply);
     window.addEventListener('resize', apply);
     return () => {
-      const root = document.documentElement;
-      root.style.removeProperty('--note-inset-top');
-      root.style.removeProperty('--note-inset-bottom');
+      document.documentElement.style.removeProperty('--note-inset-bottom');
       vv?.removeEventListener('resize', apply);
       window.removeEventListener('resize', apply);
+      clear();
     };
   }, [composerRef]);
 
@@ -100,9 +98,7 @@ function NotePreview({
   return createPortal(
     <div className="note-preview" aria-hidden="true">
       <div className="note-circle">
-        <div className="note-mirror">
-          <video ref={videoRef} autoPlay muted playsInline />
-        </div>
+        <video ref={videoRef} autoPlay muted playsInline />
         <svg viewBox="0 0 100 100">
           <circle cx="50" cy="50" r="48" strokeDasharray={ring} strokeDashoffset={ring * (1 - frac)} />
         </svg>

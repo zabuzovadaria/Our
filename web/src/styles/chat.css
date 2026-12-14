@@ -363,66 +363,73 @@
 
 /* ——— Кружок ——— */
 
-.msg.vnote-msg {
+.msg:has(> .vnote) {
   margin-top: 14px;
 }
 
-.msg.vnote-msg.tail {
-  margin-bottom: 10px;
+.msg.tail:has(> .vnote) {
+  margin-bottom: 12px;
 }
 
-.vnote-scrim {
+.vnote-stage {
   position: absolute;
-  inset: 0;
-  z-index: 24;
+  z-index: 26;
+  top: var(--chat-stage-top, 0);
+  left: 0;
+  right: 0;
+  bottom: var(--chat-stage-bottom, 64px);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding: 12px;
   box-sizing: border-box;
   background: rgba(8, 9, 14, 0.88);
-  animation: fade-in 0.15s;
+  animation: vnote-stage-in 0.28s var(--ease-out);
+}
+
+@keyframes vnote-stage-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.vnote-large {
+  width: min(88vw, 360px) !important;
+  flex: none;
+  animation: vnote-grow 0.32s var(--ease-out);
+}
+
+@keyframes vnote-grow {
+  from {
+    transform: scale(0.72);
+    opacity: 0.85;
+  }
+}
+
+.vnote-ghost {
+  opacity: 0.4;
 }
 
 .vnote {
   position: relative;
-  width: min(64vw, 244px);
+  width: min(62vw, 232px);
   aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden;
   background: var(--surface-3);
   display: block;
   isolation: isolate;
-  padding: 0;
-  border: 0;
-  color: inherit;
 }
 
-.vnote-large {
-  width: min(84vw, 360px);
-}
-
-.vnote-mirror {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 50%;
-}
-
-.vnote-mirror video,
+.vnote video,
 .vnote-thumb {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 50%;
+  object-position: center;
   border-radius: 50%;
-}
-
-.vnote-mirror video {
-  transform: scaleX(-1);
-  transform-origin: 50% 50%;
 }
 
 .vnote-thumb {
@@ -708,10 +715,10 @@
 .note-preview {
   position: absolute;
   z-index: 20;
-  top: var(--note-inset-top, 0);
+  top: var(--chat-stage-top, 0);
   left: 0;
   right: 0;
-  bottom: var(--note-inset-bottom, 128px);
+  bottom: var(--note-inset-bottom, var(--chat-stage-bottom, 128px));
   display: flex;
   align-items: center;
   justify-content: center;

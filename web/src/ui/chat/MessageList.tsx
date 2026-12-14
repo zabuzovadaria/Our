@@ -226,8 +226,7 @@ const Message = memo(function Message({
       );
   }
 
-  const vnote = c.kind === 'video_note';
-  const heard = mine && (c.kind === 'voice' || vnote) && m.listenedAt;
+  const heard = mine && (c.kind === 'voice' || c.kind === 'video_note') && m.listenedAt;
   const reactions = m.reactions ?? [];
   const hold = useRef({ t: 0, x: 0, y: 0 });
   const arm = (x: number, y: number) => {
@@ -239,7 +238,7 @@ const Message = memo(function Message({
   };
   return (
     <div
-      className={`msg ${mine ? 'mine' : 'theirs'} ${bare ? 'bare' : ''} ${vnote ? 'vnote-msg' : ''} ${tail ? 'tail' : ''} ${overlay ? 'over' : ''} ${fresh ? 'fresh' : ''}`}
+      className={`msg ${mine ? 'mine' : 'theirs'} ${bare ? 'bare' : ''} ${tail ? 'tail' : ''} ${overlay ? 'over' : ''} ${fresh ? 'fresh' : ''}`}
       data-id={m.id}
       onPointerDown={(e) => {
         if (e.button > 0) return;
