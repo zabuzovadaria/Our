@@ -67,18 +67,22 @@ function Main() {
 
   return (
     <>
-      {/* Вкладки не размонтируются: фильм и лента живут, пока открыта другая вкладка. */}
-      <div className="pane" hidden={tab !== 'chat'}>
-        {!chatInSheet && <ChatScreen visible={tab === 'chat'} />}
+      <div className="app-frame">
+        {/* Вкладки не размонтируются: фильм и лента живут, пока открыта другая вкладка. */}
+        <div className="app-body">
+          <div className="pane" hidden={tab !== 'chat'}>
+            {!chatInSheet && <ChatScreen visible={tab === 'chat'} />}
+          </div>
+          <div className="pane" hidden={tab !== 'cinema'}>
+            <CinemaScreen />
+          </div>
+          <div className="pane" hidden={tab !== 'settings'}>
+            {tab === 'settings' && <SettingsScreen />}
+          </div>
+          <CinemaInviteBanner />
+        </div>
+        <Tabs />
       </div>
-      <div className="pane" hidden={tab !== 'cinema'}>
-        <CinemaScreen />
-      </div>
-      <div className="pane" hidden={tab !== 'settings'}>
-        {tab === 'settings' && <SettingsScreen />}
-      </div>
-      <CinemaInviteBanner />
-      <Tabs />
 
       {chatInSheet && (
         <div

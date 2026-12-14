@@ -1,13 +1,8 @@
-/**
- * На iPhone (особенно в PWA) height: 100dvh короче экрана — снизу остаётся полоска фона.
- * Высоту берём из visualViewport, а низ вкладок заливаем в safe-area.
- */
+/** Подгонка высоты только пока открыта клавиатура; иначе экран на весь viewport через inset:0. */
 export function bindViewport(): void {
   const root = document.documentElement;
   const vv = window.visualViewport;
   if (!vv) return;
-
-  let baseline = Math.round(Math.max(window.innerHeight, vv.height + vv.offsetTop));
 
   const typing = () => {
     const el = document.activeElement;
@@ -17,35 +12,27 @@ export function bindViewport(): void {
   const apply = () => {
     const h = Math.round(vv.height);
     const top = Math.round(vv.offsetTop);
-    const kb = typing() && baseline - h > 72;
+    const kb = typing() && window.innerHeight - h > 72;
 
-    if (!kb) {
-      baseline = Math.max(baseline, Math.round(h + top), window.innerHeight);
-      root.style.setProperty('--app-top', '0px');
-      root.style.setProperty('--app-h', `${baseline}px`);
-      root.classList.remove('keyboard');
-      if (top > 0) window.scrollTo(0, 0);
-    } else {
+    root.classList.toggle('keyboard', kb);
+    if (kb) {
       root.style.setProperty('--app-top', `${top}px`);
       root.style.setProperty('--app-h', `${h}px`);
-      root.classList.add('keyboard');
+    } else {
+      root.style.removeProperty('--app-top');
+      root.style.removeProperty('--app-h');
+      if (top > 0) window.scrollTo(0, 0);
     }
   };
 
   apply();
   vv.addEventListener('resize', apply);
   vv.addEventListener('scroll', apply);
-  window.addEventListener('resize', apply);
   window.addEventListener('focusin', apply);
   window.addEventListener('focusout', () => {
     requestAnimationFrame(apply);
     window.setTimeout(apply, 50);
     window.setTimeout(apply, 400);
   });
-  window.addEventListener('orientationchange', () => {
-    baseline = 0;
-    window.setTimeout(apply, 100);
-    window.setTimeout(apply, 450);
-  });
-  window.addEventListener('pageshow', apply);
+  window.addEventListener('orientationchange', () => window.setTimeout(apply, 150));
 }
