@@ -1,7 +1,5 @@
 // Поле ввода: текст, эмодзи, стикеры, запись голосового и кружка.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { setChatStageInsets } from '../../lib/stageInsets.ts';
 import { vibrate } from '../../lib/feedback.ts';
 import { mmss } from '../../lib/format.ts';
 import { canVibrate } from '../../lib/platform.ts';
@@ -52,50 +50,16 @@ function recordErrorText(e: unknown, kind: RecordKind): string {
   return 'Не удалось начать запись';
 }
 
-/** Свой кадр в круге, пока пишется кружок. Затемнение кончается у панели ввода, кнопки остаются яркими. */
-function NotePreview({
-  rec,
-  videoRef,
-  composerRef,
-}: {
-  rec: RecView;
-  videoRef: RefObject<HTMLVideoElement | null>;
-  composerRef: RefObject<HTMLDivElement | null>;
-}) {
+/** Свой кадр в круге, пока пишется кружок. */
+function NotePreview({ rec, videoRef }: { rec: RecView; videoRef: RefObject<HTMLVideoElement | null> }) {
   useTicker(200);
   useEffect(() => {
     const el = videoRef.current;
     if (el) el.srcObject = rec.stream;
   }, [rec.stream, videoRef]);
-
-  useLayoutEffect(() => {
-    const composer = composerRef.current;
-    if (!composer) return () => {};
-    const clear = setChatStageInsets();
-    const shell = composer.closest('.shell');
-    if (!shell) return clear;
-    const apply = () => {
-      const shellBox = shell.getBoundingClientRect();
-      const composerBox = composer.getBoundingClientRect();
-      const bottomInset = Math.max(0, Math.round(shellBox.bottom - composerBox.top));
-      document.documentElement.style.setProperty('--note-inset-bottom', `${bottomInset}px`);
-    };
-    apply();
-    const vv = window.visualViewport;
-    vv?.addEventListener('resize', apply);
-    window.addEventListener('resize', apply);
-    return () => {
-      document.documentElement.style.removeProperty('--note-inset-bottom');
-      vv?.removeEventListener('resize', apply);
-      window.removeEventListener('resize', apply);
-      clear();
-    };
-  }, [composerRef]);
-
   const frac = Math.min(1, (Date.now() - rec.startedAt) / 1000 / RECORD_LIMITS.video_note.maxSec);
   const ring = 2 * Math.PI * 48;
-  const host = document.querySelector('.shell') ?? document.body;
-  return createPortal(
+  return (
     <div className="note-preview" aria-hidden="true">
       <div className="note-circle">
         <video ref={videoRef} autoPlay muted playsInline />
@@ -103,8 +67,7 @@ function NotePreview({
           <circle cx="50" cy="50" r="48" strokeDasharray={ring} strokeDashoffset={ring * (1 - frac)} />
         </svg>
       </div>
-    </div>,
-    host,
+    </div>
   );
 }
 
@@ -341,9 +304,9 @@ export function Composer() {
           </button>
         </div>
       )}
-      {rec?.kind === 'video_note' && <NotePreview rec={rec} videoRef={preview} composerRef={root} />}
+      {rec?.kind === 'video_note' && <NotePreview rec={rec} videoRef={preview} />}
       {!rec && <HeartButton className="floating" />}
-      <div className={`composer-row${rec ? ' rec' : ''}`}>
+      <div className="composer-row">
         {rec ? (
           <div className="rec-bar" role="status">
             {rec.locked ? (
@@ -422,7 +385,7 @@ export function Composer() {
             )}
             <button
               type="button"
-              className={`send-btn rec ${rec?.locked ? 'as-icon' : rec ? 'live' : ''} ${busyCall ? 'off' : ''}`}
+              className={`send-btn rec ${rec ? 'live' : ''} ${busyCall ? 'off' : ''}`}
               aria-label={
                 rec?.locked
                   ? 'Остановить и отправить'

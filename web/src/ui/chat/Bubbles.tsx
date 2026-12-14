@@ -87,7 +87,6 @@ export function VoiceBubble({
 
 const RING = 2 * Math.PI * 48;
 
-/** Кружок: по нажатию растёт в ленте почти на всю ширину чата, как в Telegram. */
 export function VideoNoteBubble({
   m,
   media,
@@ -104,17 +103,11 @@ export function VideoNoteBubble({
   const [blob, setBlob] = useState<Blob | null>(null);
   const [loading, setLoading] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [big, setBig] = useState(false);
   const [pos, setPos] = useState(0);
   const want = useRef(false);
-  const root = useRef<HTMLButtonElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const url = useObjectUrl(blob);
-  // Заиграло другое голосовое или кружок: этот останавливается и сжимается обратно.
-  const stop = useCallback(() => {
-    video.current?.pause();
-    setBig(false);
-  }, []);
+  const stop = useCallback(() => video.current?.pause(), []);
   const safeThumb = thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(thumb) ? thumb : null;
 
   useEffect(() => () => releasePlayback(stop), [stop]);
@@ -126,31 +119,20 @@ export function VideoNoteBubble({
     }
   }, [url]);
 
-  // Вырос — показываем целиком, когда закончится анимация размера.
-  useEffect(() => {
-    if (!big) return;
-    const t = window.setTimeout(() => root.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 320);
-    return () => clearTimeout(t);
-  }, [big]);
-
   const toggle = async () => {
     const el = video.current;
     if (blob && el) {
-      if (el.paused) {
-        setBig(true);
-        void el.play().catch(() => {});
-      } else el.pause();
+      if (el.paused) void el.play().catch(() => {});
+      else el.pause();
       return;
     }
     if (loading) return;
-    setBig(true);
     setLoading(true);
     try {
       want.current = true;
       setBlob(await loadDecrypted(media, mime));
     } catch {
       want.current = false;
-      setBig(false);
       toast('Не удалось открыть кружок');
     }
     setLoading(false);
@@ -159,9 +141,8 @@ export function VideoNoteBubble({
   const total = Math.max(0.1, dur);
   return (
     <button
-      ref={root}
       type="button"
-      className={`vnote ${big ? 'big' : ''}`}
+      className="vnote"
       aria-label={playing ? 'Пауза' : 'Смотреть кружок'}
       onClick={() => void toggle()}
     >
@@ -183,7 +164,6 @@ export function VideoNoteBubble({
             releasePlayback(stop);
             e.currentTarget.currentTime = 0;
             setPos(0);
-            setBig(false);
           }}
         />
       )}

@@ -71,6 +71,19 @@ function downsample(peaks: number[]): number[] {
   return out.map((v) => Math.round(Math.min(1, v / top) * 31));
 }
 
+/** iPhone открывает фронталку на 0.5×. Ставим 1× — обычный масштаб, как в камере. */
+export async function lockStandardZoom(track: MediaStreamTrack): Promise<void> {
+  const caps = track.getCapabilities?.() as { zoom?: { min: number; max: number } } | undefined;
+  const zoom = caps?.zoom;
+  if (!zoom || zoom.max < 1) return;
+  const target = Math.min(zoom.max, Math.max(zoom.min, 1));
+  try {
+    await track.applyConstraints({ advanced: [{ zoom: target } as unknown as MediaTrackConstraintSet] });
+  } catch {
+    /* зум на этом телефоне не переключается */
+  }
+}
+
 export async function startRecording(kind: RecordKind): Promise<ActiveRecording> {
   const mime = recordMime(kind);
   if (!mime) throw new Error('unsupported');
@@ -89,13 +102,15 @@ export async function startRecording(kind: RecordKind): Promise<ActiveRecording>
           audio,
           video: {
             facingMode: 'user',
-            width: { ideal: 480 },
-            height: { ideal: 480 },
-            aspectRatio: { ideal: 1 },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
             frameRate: { ideal: 30, max: 30 },
           },
         },
   );
+
+  const videoTrack = stream.getVideoTracks()[0];
+  if (videoTrack) await lockStandardZoom(videoTrack);
 
   const rec = new MediaRecorder(stream, {
     mimeType: mime,

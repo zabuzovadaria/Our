@@ -74,25 +74,17 @@
 /* ——— Нижняя панель: плавающая, с «таблеткой» под активной вкладкой ——— */
 
 .tabs {
-  flex: none;
-  position: relative;
-  z-index: 22;
   margin: 0;
   width: 100%;
-  /* iPhone просит под полоской «домой» 34px; хватает 20px, чтобы подписи её не задевали. */
-  padding: 4px 6px max(8px, calc(env(safe-area-inset-bottom, 0px) - 14px));
+  padding: 6px 6px calc(6px + var(--safe-bottom));
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
   background: var(--surface);
 }
 
-html.keyboard .tabs {
-  padding-bottom: 2px;
-}
-
 .tab {
-  min-height: 48px;
+  min-height: 52px;
   border-radius: 20px;
   transition: color 0.2s;
   isolation: isolate;

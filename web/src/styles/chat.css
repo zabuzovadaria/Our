@@ -363,18 +363,6 @@
 
 /* ——— Кружок ——— */
 
-.msg.note {
-  margin-top: 18px;
-}
-
-.msg.note.tail {
-  margin-bottom: 14px;
-}
-
-.msg.note:has(> .vnote.big) {
-  max-width: 100%;
-}
-
 .vnote {
   position: relative;
   width: min(62vw, 232px);
@@ -384,11 +372,6 @@
   background: var(--surface-3);
   display: block;
   isolation: isolate;
-  transition: width 0.3s var(--ease-out);
-}
-
-.vnote.big {
-  width: min(calc(100vw - 36px), 500px);
 }
 
 .vnote video,
@@ -536,28 +519,19 @@
 .composer {
   flex: none;
   position: relative;
-  z-index: 30;
   background: var(--surface);
   border-top: 1px solid var(--line);
-  overflow: visible;
 }
 
 .chat.compact .composer {
-  padding-bottom: env(safe-area-inset-bottom, 0px);
+  padding-bottom: var(--safe-bottom);
 }
 
 .composer-row {
-  position: relative;
-  z-index: 2;
   display: flex;
   align-items: flex-end;
   gap: 4px;
   padding: 6px 8px;
-  background: var(--surface);
-}
-
-.composer-row.rec {
-  align-items: center;
 }
 
 .composer-input {
@@ -602,15 +576,6 @@
 .send-btn.rec.live {
   transform: scale(1.35);
   background: var(--accent-strong);
-}
-
-.send-btn.rec.as-icon {
-  width: var(--tap);
-  height: var(--tap);
-  transform: none;
-  background: none;
-  color: var(--accent);
-  align-self: center;
 }
 
 .rec-wrap {
@@ -683,45 +648,35 @@
 }
 
 .note-preview {
-  position: absolute;
-  z-index: 20;
-  top: var(--chat-stage-top, 0);
-  left: 0;
-  right: 0;
-  bottom: var(--note-inset-bottom, var(--chat-stage-bottom, 128px));
+  position: fixed;
+  inset: 0;
+  z-index: 6;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 8px;
-  box-sizing: border-box;
+  padding-bottom: calc(96px + var(--safe-bottom));
   background: rgba(8, 9, 14, 0.72);
   pointer-events: none;
 }
 
 .note-circle {
   position: relative;
-  flex: none;
-  width: min(68vw, 280px, 100%);
+  width: min(72vw, 300px);
   aspect-ratio: 1;
   border-radius: 50%;
   overflow: hidden;
   background: #000;
 }
 
-.note-mirror {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 50%;
-}
-
-.note-mirror video {
+.note-circle video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 50%;
+  object-position: center;
+  transform: scaleX(-1);
+  transform-origin: center;
 }
 
 /* ——— Сердечко ——— */
