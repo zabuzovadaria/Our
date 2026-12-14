@@ -21,8 +21,8 @@
   --radius: 18px;
   --tap: 48px;
   --safe-top: env(safe-area-inset-top, 0px);
-  /* Больше 40px бывает только багом iPhone: клавиатура подменяет собой безопасную зону. */
-  --safe-bottom: min(env(safe-area-inset-bottom, 0px), 40px);
+  /* Индикатор iPhone просит около 34px. Оставляем тонкую кромку, не пустую полосу. */
+  --safe-bottom: min(env(safe-area-inset-bottom, 0px), 10px);
   --vv-top: 0px;
   --vv-height: 100dvh;
   --scroll-size: 5px;
@@ -70,9 +70,6 @@ body,
 }
 
 body {
-  position: fixed;
-  inset: 0;
-  width: 100%;
   margin: 0;
   background: var(--bg);
   color: var(--text);
@@ -126,10 +123,13 @@ html.keyboard {
 
 .shell {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: 100%;
   max-width: 560px;
-  height: auto;
+  height: 100dvh;
   margin-inline: auto;
   display: flex;
   flex-direction: column;
