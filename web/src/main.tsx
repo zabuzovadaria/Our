@@ -10,12 +10,14 @@ import './styles/attach.css';
 import './styles/wallpapers.css';
 import './styles/motion.css';
 import { syncPush } from './lib/push.ts';
+import { bindViewport } from './lib/viewport.ts';
 import { loadWallpaper } from './lib/wallpapers.ts';
 import { initEvents } from './state/events.ts';
 import { boot, onEnter } from './state/session.ts';
 import { loadStickers } from './state/stickers.ts';
 import { App } from './ui/App.tsx';
 
+bindViewport();
 initEvents();
 onEnter(() => {
   void loadStickers();

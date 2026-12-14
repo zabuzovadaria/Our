@@ -74,6 +74,8 @@
 /* ——— Нижняя панель: плавающая, с «таблеткой» под активной вкладкой ——— */
 
 .tabs {
+  position: relative;
+  z-index: 22;
   margin: 0;
   width: 100%;
   padding: 6px 6px calc(6px + var(--safe-bottom));

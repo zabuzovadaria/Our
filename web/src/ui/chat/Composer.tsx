@@ -1,5 +1,6 @@
 // Поле ввода: текст, эмодзи, стикеры, запись голосового и кружка.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { vibrate } from '../../lib/feedback.ts';
 import { mmss } from '../../lib/format.ts';
 import { canVibrate } from '../../lib/platform.ts';
@@ -50,16 +51,45 @@ function recordErrorText(e: unknown, kind: RecordKind): string {
   return 'Не удалось начать запись';
 }
 
-/** Свой кадр в круге, пока пишется кружок. */
-function NotePreview({ rec, videoRef }: { rec: RecView; videoRef: RefObject<HTMLVideoElement | null> }) {
+/** Свой кадр в круге, пока пишется кружок. Затемнение кончается у панели ввода, кнопки остаются яркими. */
+function NotePreview({
+  rec,
+  videoRef,
+  composerRef,
+}: {
+  rec: RecView;
+  videoRef: RefObject<HTMLVideoElement | null>;
+  composerRef: RefObject<HTMLDivElement | null>;
+}) {
   useTicker(200);
   useEffect(() => {
     const el = videoRef.current;
     if (el) el.srcObject = rec.stream;
   }, [rec.stream, videoRef]);
+
+  useLayoutEffect(() => {
+    const composer = composerRef.current;
+    const shell = composer?.closest('.shell');
+    if (!composer || !shell) return;
+    const apply = () => {
+      const clear = shell.getBoundingClientRect().bottom - composer.getBoundingClientRect().top;
+      document.documentElement.style.setProperty('--note-clear', `${Math.max(0, Math.round(clear))}px`);
+    };
+    apply();
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', apply);
+    window.addEventListener('resize', apply);
+    return () => {
+      document.documentElement.style.removeProperty('--note-clear');
+      vv?.removeEventListener('resize', apply);
+      window.removeEventListener('resize', apply);
+    };
+  }, [composerRef]);
+
   const frac = Math.min(1, (Date.now() - rec.startedAt) / 1000 / RECORD_LIMITS.video_note.maxSec);
   const ring = 2 * Math.PI * 48;
-  return (
+  const host = document.querySelector('.shell') ?? document.body;
+  return createPortal(
     <div className="note-preview" aria-hidden="true">
       <div className="note-circle">
         <video ref={videoRef} autoPlay muted playsInline />
@@ -67,7 +97,8 @@ function NotePreview({ rec, videoRef }: { rec: RecView; videoRef: RefObject<HTML
           <circle cx="50" cy="50" r="48" strokeDasharray={ring} strokeDashoffset={ring * (1 - frac)} />
         </svg>
       </div>
-    </div>
+    </div>,
+    host,
   );
 }
 
@@ -304,7 +335,7 @@ export function Composer() {
           </button>
         </div>
       )}
-      {rec?.kind === 'video_note' && <NotePreview rec={rec} videoRef={preview} />}
+      {rec?.kind === 'video_note' && <NotePreview rec={rec} videoRef={preview} composerRef={root} />}
       {!rec && <HeartButton className="floating" />}
       <div className="composer-row">
         {rec ? (

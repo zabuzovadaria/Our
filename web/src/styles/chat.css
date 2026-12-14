@@ -519,6 +519,7 @@
 .composer {
   flex: none;
   position: relative;
+  z-index: 21;
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
@@ -528,10 +529,13 @@
 }
 
 .composer-row {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: flex-end;
   gap: 4px;
   padding: 6px 8px;
+  background: var(--surface);
 }
 
 .composer-input {
@@ -648,13 +652,15 @@
 }
 
 .note-preview {
-  position: fixed;
-  inset: 0;
-  z-index: 6;
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: var(--note-clear, calc(128px + var(--safe-bottom)));
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-bottom: calc(96px + var(--safe-bottom));
   background: rgba(8, 9, 14, 0.72);
   pointer-events: none;
 }
