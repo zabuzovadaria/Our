@@ -21,10 +21,9 @@
   --radius: 18px;
   --tap: 48px;
   --safe-top: env(safe-area-inset-top, 0px);
-  /* Индикатор iPhone просит около 34px. Оставляем тонкую кромку, не пустую полосу. */
-  --safe-bottom: min(env(safe-area-inset-bottom, 0px), 10px);
-  --vv-top: 0px;
-  --vv-height: 100dvh;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --app-top: 0px;
+  --app-h: 100%;
   --scroll-size: 5px;
   --scroll-track: transparent;
   --scroll-thumb: color-mix(in srgb, var(--accent) 38%, var(--muted));
@@ -63,15 +62,21 @@
   box-sizing: border-box;
 }
 
-html,
+html {
+  height: 100%;
+  height: -webkit-fill-available;
+}
+
 body,
 #root {
   height: 100%;
+  min-height: 100%;
+  min-height: -webkit-fill-available;
 }
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
   font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -117,30 +122,19 @@ p {
   display: none !important;
 }
 
-html.keyboard {
-  --safe-bottom: 0px;
-}
-
 .shell {
   position: fixed;
-  top: 0;
-  right: 0;
-  bottom: 0;
+  top: var(--app-top);
   left: 0;
+  right: 0;
   width: 100%;
   max-width: 560px;
-  height: 100dvh;
+  height: var(--app-h);
   margin-inline: auto;
   display: flex;
   flex-direction: column;
   background: var(--bg);
   overflow: hidden;
-}
-
-html.keyboard .shell {
-  top: var(--vv-top);
-  bottom: auto;
-  height: var(--vv-height);
 }
 
 @media (min-width: 600px) {

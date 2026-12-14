@@ -1,9 +1,13 @@
-/** Клавиатура на iPhone сдвигает страницу и оставляет полоску снизу. Держим экран в видимой области. */
+/**
+ * На iPhone (особенно в PWA) height: 100dvh короче экрана — снизу остаётся полоска фона.
+ * Высоту берём из visualViewport, а низ вкладок заливаем в safe-area.
+ */
 export function bindViewport(): void {
   const root = document.documentElement;
   const vv = window.visualViewport;
-  let full = Math.round(Math.max(window.innerHeight, (vv?.height ?? 0) + (vv?.offsetTop ?? 0)));
-  let settleUntil = 0;
+  if (!vv) return;
+
+  let baseline = Math.round(Math.max(window.innerHeight, vv.height + vv.offsetTop));
 
   const typing = () => {
     const el = document.activeElement;
@@ -11,36 +15,37 @@ export function bindViewport(): void {
   };
 
   const apply = () => {
-    const height = Math.round(vv?.height ?? window.innerHeight);
-    const offset = vv?.offsetTop ?? 0;
-    const visible = Math.round(height + offset);
-    const open = typing() && full - height > 80;
-    // Сразу после закрытия клавиатуры телефон ещё мгновение врёт про высоту. Старую не забываем.
-    if (open) settleUntil = Date.now() + 400;
-    const settling = !open && Date.now() < settleUntil && visible < full - 40;
-    if (!open && !settling) full = Math.max(visible, window.innerHeight);
-    root.classList.toggle('keyboard', open);
-    if (open) {
-      root.style.setProperty('--vv-top', `${Math.round(offset)}px`);
-      root.style.setProperty('--vv-height', `${height}px`);
+    const h = Math.round(vv.height);
+    const top = Math.round(vv.offsetTop);
+    const kb = typing() && baseline - h > 72;
+
+    if (!kb) {
+      baseline = Math.max(baseline, Math.round(h + top), window.innerHeight);
+      root.style.setProperty('--app-top', '0px');
+      root.style.setProperty('--app-h', `${baseline}px`);
+      root.classList.remove('keyboard');
+      if (top > 0) window.scrollTo(0, 0);
     } else {
-      root.style.removeProperty('--vv-top');
-      root.style.removeProperty('--vv-height');
-      if (offset > 1) window.scrollTo(0, 0);
+      root.style.setProperty('--app-top', `${top}px`);
+      root.style.setProperty('--app-h', `${h}px`);
+      root.classList.add('keyboard');
     }
   };
 
   apply();
-  vv?.addEventListener('resize', apply);
-  vv?.addEventListener('scroll', apply);
+  vv.addEventListener('resize', apply);
+  vv.addEventListener('scroll', apply);
+  window.addEventListener('resize', apply);
   window.addEventListener('focusin', apply);
   window.addEventListener('focusout', () => {
+    requestAnimationFrame(apply);
     window.setTimeout(apply, 50);
-    window.setTimeout(apply, 360);
+    window.setTimeout(apply, 400);
   });
   window.addEventListener('orientationchange', () => {
-    full = 0;
-    settleUntil = 0;
-    window.setTimeout(apply, 150);
+    baseline = 0;
+    window.setTimeout(apply, 100);
+    window.setTimeout(apply, 450);
   });
+  window.addEventListener('pageshow', apply);
 }
