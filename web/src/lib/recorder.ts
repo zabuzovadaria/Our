@@ -88,8 +88,10 @@ export async function startRecording(kind: RecordKind): Promise<ActiveRecording>
       : {
           audio,
           video: {
-            // Без размеров кадра: на iPhone они дают приближение или сплющенную картинку.
             facingMode: 'user',
+            width: { ideal: 480 },
+            height: { ideal: 480 },
+            aspectRatio: { ideal: 1 },
             frameRate: { ideal: 30, max: 30 },
           },
         },

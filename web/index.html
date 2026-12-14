@@ -24,7 +24,13 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot" class="boot">
+        <p id="boot-msg">Загрузка…</p>
+        <button id="boot-reload" type="button">Обновить</button>
+      </div>
+    </div>
+    <script src="/boot.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

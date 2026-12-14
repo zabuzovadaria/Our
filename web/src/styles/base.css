@@ -120,6 +120,33 @@ p {
   display: none !important;
 }
 
+.boot {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.boot button {
+  display: none;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 22px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.boot.failed button {
+  display: block;
+}
+
 .shell {
   position: fixed;
   inset: 0;
@@ -131,6 +158,15 @@ p {
   flex-direction: column;
   background: var(--bg);
   overflow: hidden;
+}
+
+/* Приложение с иконки занимает весь экран. Берём его полную высоту: после клавиатуры iPhone
+   иногда оставляет окно укороченным, и снизу появляется пустая полоса. */
+@media (display-mode: standalone) {
+  .shell {
+    bottom: auto;
+    height: 100vh;
+  }
 }
 
 html.keyboard .shell {
