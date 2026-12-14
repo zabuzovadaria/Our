@@ -539,6 +539,10 @@
   background: var(--surface);
 }
 
+.composer-row.rec {
+  align-items: center;
+}
+
 .composer-input {
   flex: 1;
   min-width: 0;
@@ -579,9 +583,17 @@
 }
 
 .send-btn.rec.live {
-  /* Выше панели вкладок: иначе низ круга обрезается краем экрана. */
-  transform: translateY(-18px) scale(1.35);
+  transform: scale(1.35);
   background: var(--accent-strong);
+}
+
+.send-btn.rec.as-icon {
+  width: var(--tap);
+  height: var(--tap);
+  transform: none;
+  background: none;
+  color: var(--accent);
+  align-self: center;
 }
 
 .rec-wrap {

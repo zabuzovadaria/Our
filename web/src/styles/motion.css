@@ -78,7 +78,8 @@
   z-index: 22;
   margin: 0;
   width: 100%;
-  padding: 6px 6px 8px;
+  margin-bottom: 0;
+  padding: 4px 6px 0;
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;

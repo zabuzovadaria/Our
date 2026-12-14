@@ -337,7 +337,7 @@ export function Composer() {
       )}
       {rec?.kind === 'video_note' && <NotePreview rec={rec} videoRef={preview} composerRef={root} />}
       {!rec && <HeartButton className="floating" />}
-      <div className="composer-row">
+      <div className={`composer-row${rec ? ' rec' : ''}`}>
         {rec ? (
           <div className="rec-bar" role="status">
             {rec.locked ? (
@@ -416,7 +416,7 @@ export function Composer() {
             )}
             <button
               type="button"
-              className={`send-btn rec ${rec ? 'live' : ''} ${busyCall ? 'off' : ''}`}
+              className={`send-btn rec ${rec?.locked ? 'as-icon' : rec ? 'live' : ''} ${busyCall ? 'off' : ''}`}
               aria-label={
                 rec?.locked
                   ? 'Остановить и отправить'
