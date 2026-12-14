@@ -5,7 +5,7 @@ import * as calls from './calls.ts';
 import * as cinema from './cinema.ts';
 import { ctx } from './ctx.ts';
 import * as hub from './hub.ts';
-import { ackMessages, markListened, sendMessage } from './messages.ts';
+import { ackMessages, deleteMessage, editMessage, markListened, sendMessage, toggleReaction } from './messages.ts';
 import { partnerOf } from './pairs.ts';
 import { allow } from './ratelimit.ts';
 import { HttpError, now } from './util.ts';
@@ -76,6 +76,14 @@ async function dispatch(c: hub.Client, m: Incoming): Promise<unknown> {
       return;
     case 'message:listened':
       await markListened(s, m.id);
+      return;
+    case 'message:edit':
+      return { message: await editMessage(s, m.id, m.body, m.iv) };
+    case 'message:delete':
+      await deleteMessage(s, m.id);
+      return;
+    case 'message:react':
+      await toggleReaction(s, m.id, m.emoji);
       return;
 
     case 'typing':

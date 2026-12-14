@@ -122,6 +122,17 @@ create table if not exists pending_wraps (
 );
 `;
 
+const MIGRATE = `
+alter table messages add column if not exists edited_at bigint;
+alter table messages add column if not exists deleted_at bigint;
+create table if not exists reactions (
+  message_id uuid not null references messages(id) on delete cascade,
+  user_id uuid not null,
+  emoji text not null,
+  primary key (message_id, user_id)
+);
+`;
+
 async function openPostgres(url: string): Promise<Db> {
   const pg = (await import('pg')).default;
   pg.types.setTypeParser(INT8, (v: string) => Number(v));
@@ -189,5 +200,6 @@ export async function openDb(): Promise<Db> {
     ? await openPostgres(config.databaseUrl)
     : await openPglite(path.join(config.dataDir, 'pglite'));
   await db.exec(SCHEMA);
+  await db.exec(MIGRATE);
   return db;
 }

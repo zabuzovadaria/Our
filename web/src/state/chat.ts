@@ -24,6 +24,7 @@ export type Content =
   | (MediaPayload & { kind: 'video' })
   | (FilePayload & { kind: 'file' })
   | { kind: 'system'; body: SystemBody }
+  | { kind: 'deleted' }
   /** не расшифровалось: чужой ключ или подмена */
   | { kind: 'broken' };
 
@@ -80,7 +81,9 @@ const PAGE = 60;
 async function decode(w: WireMessage, local: ChatMessage['local'] = 'sent'): Promise<ChatMessage> {
   let content: Content = { kind: 'broken' };
   try {
-    if (w.kind === 'system') {
+    if (w.deletedAt) {
+      content = { kind: 'deleted' };
+    } else if (w.kind === 'system') {
       content = { kind: 'system', body: JSON.parse(w.body) as SystemBody };
     } else if (w.senderId && w.iv) {
       const aad = msgAad(pairId(), w.senderId, w.id, w.kind, w.clientTs);
@@ -111,6 +114,9 @@ const pendingWire = (m: OutgoingMessage): WireMessage => ({
   deliveredAt: null,
   readAt: null,
   listenedAt: null,
+  editedAt: null,
+  deletedAt: null,
+  reactions: [],
 });
 
 // ——— Загрузка ———
@@ -268,6 +274,30 @@ export async function handleChatEvent(ev: ServerEvent): Promise<void> {
     void messageCache.put(changed.map(({ content: _c, local: _l, ...w }) => w)).catch(() => {});
     return;
   }
+  if (ev.t === 'message:edited') {
+    const m = await decode(ev.message);
+    upsert([m]);
+    void messageCache.put([ev.message]).catch(() => {});
+    return;
+  }
+  if (ev.t === 'message:deleted') {
+    const prev = useChat.getState().messages.find((m) => m.id === ev.id);
+    if (!prev) return;
+    const next = { ...prev, deletedAt: ev.deletedAt, body: '', iv: null, content: { kind: 'deleted' as const } };
+    upsert([next]);
+    const { content: _c, local: _l, ...w } = next;
+    void messageCache.put([w]).catch(() => {});
+    return;
+  }
+  if (ev.t === 'message:reacted') {
+    const prev = useChat.getState().messages.find((m) => m.id === ev.id);
+    if (!prev) return;
+    const next = { ...prev, reactions: ev.reactions };
+    upsert([next]);
+    const { content: _c, local: _l, ...w } = next;
+    void messageCache.put([w]).catch(() => {});
+    return;
+  }
   if (ev.t === 'history:cleared') {
     await messageCache.clear().catch(() => {});
     await outbox.clear().catch(() => {});
@@ -339,6 +369,35 @@ export function sendText(text: string): Promise<void> {
   return t ? send('text', { t }) : Promise.resolve();
 }
 
+export const useEdit = create<{ id: string | null; text: string }>(() => ({ id: null, text: '' }));
+
+export function beginEdit(id: string, text: string): void {
+  useEdit.setState({ id, text });
+}
+
+export function cancelEdit(): void {
+  useEdit.setState({ id: null, text: '' });
+}
+
+export async function editText(id: string, text: string): Promise<void> {
+  const t = text.trim().slice(0, MAX_TEXT);
+  const prev = useChat.getState().messages.find((m) => m.id === id);
+  if (!t || !prev || prev.content.kind !== 'text' || prev.senderId !== myId()) return;
+  const { iv, body } = await sealJson(getKey(), { t }, msgAad(pairId(), myId(), id, 'text', prev.clientTs));
+  const res = await socket.request<{ message: WireMessage }>({ t: 'message:edit', id, body, iv });
+  upsert([await decode(res.message)]);
+  void messageCache.put([res.message]).catch(() => {});
+  cancelEdit();
+}
+
+export async function deleteMessage(id: string): Promise<void> {
+  await socket.request({ t: 'message:delete', id });
+}
+
+export async function toggleReaction(id: string, emoji: string): Promise<void> {
+  await socket.request({ t: 'message:react', id, emoji });
+}
+
 export const sendSticker = (pack: string, id: string): Promise<void> => send('sticker', { pack, id });
 
 export const sendHeart = (n: number, fromPulse: boolean): Promise<void> =>
@@ -407,7 +466,7 @@ export async function sendAttachments(items: Prepared[], caption: string): Promi
 /** Повторить сообщение, которое сервер не принял. */
 export async function retry(id: string): Promise<void> {
   const m = useChat.getState().messages.find((x) => x.id === id);
-  if (!m || m.local !== 'failed' || m.content.kind === 'system' || m.content.kind === 'broken') return;
+  if (!m || m.local !== 'failed' || m.content.kind === 'system' || m.content.kind === 'broken' || m.content.kind === 'deleted') return;
   useChat.setState({ messages: useChat.getState().messages.filter((x) => x.id !== id) });
   const { kind, ...payload } = m.content;
   const upload = 'media' in payload ? payload.media : undefined;

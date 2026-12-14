@@ -31,6 +31,8 @@ interface CallStore {
   reconnecting: boolean;
   /** Разговор свёрнут в маленькое окно */
   minimized: boolean;
+  /** Картинка в картинке: голос в ленте приглушён, его слышно из окна */
+  pip: boolean;
   /** Громкость голоса партнёра, 0…1 */
   voiceVolume: number;
 }
@@ -51,6 +53,7 @@ const idle: CallStore = {
   startedAt: null,
   reconnecting: false,
   minimized: false,
+  pip: false,
   voiceVolume: 1,
 };
 
@@ -59,6 +62,8 @@ const get = useCall.getState;
 const set = useCall.setState;
 
 export const inCall = (): boolean => get().phase !== 'idle';
+
+export const setPip = (pip: boolean): void => set({ pip });
 
 // ——— Выбранные устройства: хранятся на этом телефоне ———
 

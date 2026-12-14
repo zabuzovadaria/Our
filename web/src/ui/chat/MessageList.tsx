@@ -1,11 +1,12 @@
-import { type ReactNode, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { SystemBody } from '../../../../shared/types.ts';
 import { clock, dayLabel, durationWords, sameDay } from '../../lib/format.ts';
-import { type ChatMessage, loadOlder, retry, useChat } from '../../state/chat.ts';
+import { type ChatMessage, beginEdit, deleteMessage, loadOlder, retry, toggleReaction, useChat } from '../../state/chat.ts';
 import { type StickerPack, stickerOf, useStickers } from '../../state/stickers.ts';
 import { StickerMedia } from './StickerMedia.tsx';
 import { useApp } from '../../state/store.ts';
 import { IconCheck, IconChecks, IconClock, IconHeart, IconLock, IconMinimize } from '../icons.tsx';
+import { toast } from '../../state/store.ts';
 import { FileBubble, VisualBubble } from './Attachments.tsx';
 import { VideoNoteBubble, VoiceBubble } from './Bubbles.tsx';
 
@@ -142,11 +143,24 @@ function sameRow(a: { row: MsgRow; packs: StickerPack[] }, b: { row: MsgRow; pac
         x.m.id === y.m.id &&
         x.m.local === y.m.local &&
         x.m.readAt === y.m.readAt &&
-        x.m.deliveredAt === y.m.deliveredAt))
+        x.m.deliveredAt === y.m.deliveredAt &&
+        x.m.editedAt === y.m.editedAt &&
+        x.m.deletedAt === y.m.deletedAt &&
+        (x.m.reactions ?? []).length === (y.m.reactions ?? []).length))
   );
 }
 
-const Message = memo(function Message({ row, packs }: { row: MsgRow; packs: StickerPack[] }) {
+const REACTIONS = ['❤️', '😂', '😮', '😢', '👍', '🔥'];
+
+const Message = memo(function Message({
+  row,
+  packs,
+  onHold,
+}: {
+  row: MsgRow;
+  packs: StickerPack[];
+  onHold: (id: string, x: number, y: number) => void;
+}) {
   const { m, mine, tail } = row;
   const c = m.content;
   const [fresh] = useState(() => Date.now() - m.createdAt < 4000);
@@ -155,6 +169,9 @@ const Message = memo(function Message({ row, packs }: { row: MsgRow; packs: Stic
   let overlay = false;
 
   switch (c.kind) {
+    case 'deleted':
+      body = <div className="bubble text muted">Сообщение удалено</div>;
+      break;
     case 'text':
       body = <div className="bubble text">{c.t}</div>;
       break;
@@ -210,12 +227,44 @@ const Message = memo(function Message({ row, packs }: { row: MsgRow; packs: Stic
   }
 
   const heard = mine && (c.kind === 'voice' || c.kind === 'video_note') && m.listenedAt;
+  const reactions = m.reactions ?? [];
+  const hold = useRef({ t: 0, x: 0, y: 0 });
+  const arm = (x: number, y: number) => {
+    if (c.kind === 'deleted' || m.local === 'sending') return;
+    hold.current.x = x;
+    hold.current.y = y;
+    clearTimeout(hold.current.t);
+    hold.current.t = window.setTimeout(() => onHold(m.id, x, y), 420);
+  };
   return (
     <div
       className={`msg ${mine ? 'mine' : 'theirs'} ${bare ? 'bare' : ''} ${tail ? 'tail' : ''} ${overlay ? 'over' : ''} ${fresh ? 'fresh' : ''}`}
       data-id={m.id}
+      onPointerDown={(e) => {
+        if (e.button > 0) return;
+        arm(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 12) clearTimeout(hold.current.t);
+      }}
+      onPointerUp={() => clearTimeout(hold.current.t)}
+      onPointerCancel={() => clearTimeout(hold.current.t)}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        clearTimeout(hold.current.t);
+        if (c.kind !== 'deleted' && m.local !== 'sending') onHold(m.id, e.clientX, e.clientY);
+      }}
     >
       {body}
+      {reactions.length > 0 && (
+        <div className="msg-reacts">
+          {reactions.map((r) => (
+            <button key={r.userId} type="button" className="msg-react" onClick={() => void toggleReaction(m.id, r.emoji)}>
+              {r.emoji}
+            </button>
+          ))}
+        </div>
+      )}
       {m.local === 'failed' ? (
         <button type="button" className="msg-failed" onClick={() => void retry(m.id)}>
           Не отправлено. Повторить
@@ -224,7 +273,10 @@ const Message = memo(function Message({ row, packs }: { row: MsgRow; packs: Stic
         tail && (
           <div className="msg-meta">
             {heard && <span>прослушано ·</span>}
-            <span>{clock(m.createdAt)}</span>
+            <span>
+              {clock(m.createdAt)}
+              {m.editedAt ? ' · изм.' : ''}
+            </span>
             {mine && <Status m={m} />}
           </div>
         )
@@ -232,6 +284,69 @@ const Message = memo(function Message({ row, packs }: { row: MsgRow; packs: Stic
     </div>
   );
 }, sameRow);
+
+function MessageMenu({
+  id,
+  x,
+  y,
+  me,
+  onClose,
+}: {
+  id: string;
+  x: number;
+  y: number;
+  me: string | undefined;
+  onClose: () => void;
+}) {
+  const m = useChat((s) => s.messages.find((item) => item.id === id));
+  if (!m || m.content.kind === 'deleted') return null;
+  const mine = m.senderId === me && m.local === 'sent';
+  const left = Math.min(Math.max(12, x - 120), window.innerWidth - 250);
+  const top = Math.min(Math.max(12, y - 88), window.innerHeight - 180);
+  return (
+    <div className="msg-menu-back" onPointerDown={onClose}>
+      <div className="msg-menu" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()} role="menu">
+        <div className="msg-menu-reacts">
+          {REACTIONS.map((e) => (
+            <button
+              key={e}
+              type="button"
+              onClick={() => {
+                void toggleReaction(id, e).catch(() => toast('Не удалось поставить реакцию'));
+                onClose();
+              }}
+            >
+              {e}
+            </button>
+          ))}
+        </div>
+        {mine && m.content.kind === 'text' && (
+          <button
+            type="button"
+            onClick={() => {
+              beginEdit(id, m.content.kind === 'text' ? m.content.t : '');
+              onClose();
+            }}
+          >
+            Изменить
+          </button>
+        )}
+        {mine && (
+          <button
+            type="button"
+            className="danger"
+            onClick={() => {
+              void deleteMessage(id).catch(() => toast('Не удалось удалить'));
+              onClose();
+            }}
+          >
+            Удалить
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function MessageList({ visible }: { visible: boolean }) {
   const messages = useChat((s) => s.messages);
@@ -246,6 +361,8 @@ export function MessageList({ visible }: { visible: boolean }) {
   const stick = useRef(true);
   const before = useRef({ height: 0, first: '', last: '', anchorTop: 0 });
   const [away, setAway] = useState(false);
+  const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const onHold = useCallback((id: string, x: number, y: number) => setMenu({ id, x, y }), []);
 
   const toBottom = () => {
     const el = box.current;
@@ -333,11 +450,20 @@ export function MessageList({ visible }: { visible: boolean }) {
               <span>{r.text}</span>
             </div>
           ) : (
-            <Message key={r.key} row={r} packs={packs} />
+            <Message key={r.key} row={r} packs={packs} onHold={onHold} />
           ),
         )}
         </div>
       </div>
+      {menu && (
+        <MessageMenu
+          id={menu.id}
+          x={menu.x}
+          y={menu.y}
+          me={me}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {away && (
         <button
           type="button"

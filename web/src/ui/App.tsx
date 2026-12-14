@@ -4,7 +4,7 @@ import { useCall } from '../state/call.ts';
 import { unreadCount, useChat } from '../state/chat.ts';
 import { useCinema } from '../state/cinema.ts';
 import { type Tab, setApp, useApp } from '../state/store.ts';
-import { CallScreen, IncomingCall, MiniCall, RemoteAudio } from './CallUi.tsx';
+import { CallPip, CallScreen, IncomingCall, MiniCall, RemoteAudio } from './CallUi.tsx';
 import { Onboarding } from './Onboarding.tsx';
 import { HeartsOverlay, LinkRequestModal, Toast } from './Overlays.tsx';
 import { InviteScreen, VerifyScreen } from './PairSetup.tsx';
@@ -104,6 +104,7 @@ function Main() {
       {phase === 'incoming' && <IncomingCall />}
       <Viewer />
       <RemoteAudio />
+      <CallPip />
     </>
   );
 }

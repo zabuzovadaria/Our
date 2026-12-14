@@ -26,6 +26,9 @@ export interface WireMessage {
   deliveredAt: number | null;
   readAt: number | null;
   listenedAt: number | null;
+  editedAt?: number | null;
+  deletedAt?: number | null;
+  reactions?: { userId: string; emoji: string }[];
 }
 
 export interface OutgoingMessage {
@@ -129,6 +132,9 @@ export type ServerEvent =
   | { t: 'ack'; rid: number; ok: true; data?: unknown }
   | { t: 'ack'; rid: number; ok: false; code: string; message: string }
   | { t: 'message:new'; message: WireMessage }
+  | { t: 'message:edited'; message: WireMessage }
+  | { t: 'message:deleted'; id: string; deletedAt: number }
+  | { t: 'message:reacted'; id: string; reactions: { userId: string; emoji: string }[] }
   | {
       t: 'message:status';
       items: { id: string; deliveredAt: number | null; readAt: number | null; listenedAt: number | null }[];

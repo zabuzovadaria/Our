@@ -437,6 +437,84 @@
 
 /* ——— Поле ввода ——— */
 
+.edit-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px 0;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.edit-bar button {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.msg-reacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.msg-react {
+  min-width: 28px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 14px;
+}
+
+.msg-menu-back {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+}
+
+.msg-menu {
+  position: fixed;
+  width: 220px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.msg-menu-reacts {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 2px 6px;
+}
+
+.msg-menu-reacts button {
+  width: 32px;
+  height: 32px;
+  font-size: 18px;
+  border-radius: 10px;
+}
+
+.msg-menu > button {
+  min-height: 40px;
+  border-radius: 10px;
+  text-align: left;
+  padding: 0 10px;
+  font-weight: 600;
+}
+
+.msg-menu > button.danger {
+  color: var(--danger);
+}
+
+.msg-menu button:active {
+  background: var(--surface-2);
+}
+
 .composer {
   flex: none;
   position: relative;
@@ -692,7 +770,7 @@
 }
 
 .panel {
-  height: min(42dvh, 320px);
+  height: min(30dvh, 236px);
   display: flex;
   flex-direction: column;
   border-top: 1px solid var(--line);

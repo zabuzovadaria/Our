@@ -20,21 +20,47 @@ interface Row {
   delivered_at: number | null;
   read_at: number | null;
   listened_at: number | null;
+  edited_at: number | null;
+  deleted_at: number | null;
 }
 
-const toWire = (r: Row): WireMessage => ({
+interface ReactRow {
+  message_id: string;
+  user_id: string;
+  emoji: string;
+}
+
+const toWire = (r: Row, reactions: WireMessage['reactions'] = []): WireMessage => ({
   id: r.id,
   seq: r.seq,
   senderId: r.sender_id,
   kind: r.kind as MessageKind,
-  body: r.body,
-  iv: r.iv,
+  body: r.deleted_at ? '' : r.body,
+  iv: r.deleted_at ? null : r.iv,
   clientTs: r.client_ts,
   createdAt: r.created_at,
   deliveredAt: r.delivered_at,
   readAt: r.read_at,
   listenedAt: r.listened_at,
+  editedAt: r.edited_at,
+  deletedAt: r.deleted_at,
+  reactions,
 });
+
+async function decorate(rows: Row[]): Promise<WireMessage[]> {
+  if (!rows.length) return [];
+  const reacts = await ctx.db.query<ReactRow>(
+    `select message_id, user_id, emoji from reactions where message_id in (${rows.map((_, i) => `$${i + 1}`).join(',')})`,
+    rows.map((r) => r.id),
+  );
+  const by = new Map<string, { userId: string; emoji: string }[]>();
+  for (const r of reacts) {
+    const list = by.get(r.message_id) ?? [];
+    list.push({ userId: r.user_id, emoji: r.emoji });
+    by.set(r.message_id, list);
+  }
+  return rows.map((r) => toWire(r, by.get(r.id) ?? []));
+}
 
 const USER_KINDS = new Set(['text', 'sticker', 'heart', 'voice', 'video_note', 'photo', 'video', 'file']);
 
@@ -146,7 +172,8 @@ export async function history(
       'select * from messages where pair_id = $1 and seq > $2 order by seq asc limit $3',
       [s.pairId, opts.after, limit + 1],
     );
-    return { messages: rows.slice(0, limit).map(toWire), hasMore: rows.length > limit };
+    const page = rows.slice(0, limit);
+    return { messages: await decorate(page), hasMore: rows.length > limit };
   }
   const rows = await ctx.db.query<Row>(
     `select * from messages
@@ -154,7 +181,7 @@ export async function history(
       order by seq desc limit $3`,
     [s.pairId, opts.before ?? null, limit + 1],
   );
-  return { messages: rows.slice(0, limit).reverse().map(toWire), hasMore: rows.length > limit };
+  return { messages: await decorate(rows.slice(0, limit).reverse()), hasMore: rows.length > limit };
 }
 
 /** Получатель подтверждает доставку, а если чат на экране — и прочтение. */
@@ -196,4 +223,73 @@ export async function markListened(s: Session, id: unknown): Promise<void> {
   for (const uid of await pairUsers(s.pairId)) {
     hub.sendToUser(uid, { t: 'message:status', items }, uid === s.userId ? s.deviceId : undefined);
   }
+}
+
+const REACTIONS = new Set(['❤️', '😂', '😮', '😢', '👍', '🔥']);
+
+async function broadcast(pairId: string, ev: Parameters<typeof hub.sendToUser>[1]): Promise<void> {
+  for (const id of await pairUsers(pairId)) hub.sendToUser(id, ev);
+}
+
+/** Свой текст: новый шифр, то же время — ключ сообщения не меняется. */
+export async function editMessage(s: Session, id: unknown, body: unknown, iv: unknown): Promise<WireMessage> {
+  const bad = () => new HttpError(400, 'bad_message', 'Сообщение не принято');
+  if (!isUuid(id) || typeof body !== 'string' || typeof iv !== 'string') throw bad();
+  if (body.length < 24 || body.length > limits.messageBodyChars || !B64_RE.test(body) || body.length % 4 !== 0) throw bad();
+  if (iv.length !== 16 || !B64_RE.test(iv)) throw bad();
+  const rows = await ctx.db.query<Row>(
+    `update messages set body = $1, iv = $2, edited_at = $3
+      where id = $4 and pair_id = $5 and sender_id = $6 and kind = 'text' and deleted_at is null
+      returning *`,
+    [body, iv, now(), id, s.pairId, s.userId],
+  );
+  const wire = (await decorate(rows))[0];
+  if (!wire) throw new HttpError(409, 'bad_message', 'Это сообщение нельзя изменить');
+  await broadcast(s.pairId, { t: 'message:edited', message: wire });
+  return wire;
+}
+
+export async function deleteMessage(s: Session, id: unknown): Promise<void> {
+  if (!isUuid(id)) throw new HttpError(400, 'bad_message', 'Сообщение не принято');
+  const t = now();
+  const rows = await ctx.db.query<Row>(
+    `update messages set deleted_at = $1, body = '', iv = null
+      where id = $2 and pair_id = $3 and sender_id = $4 and deleted_at is null
+      returning id`,
+    [t, id, s.pairId, s.userId],
+  );
+  if (!rows[0]) throw new HttpError(409, 'bad_message', 'Это сообщение нельзя удалить');
+  await broadcast(s.pairId, { t: 'message:deleted', id: rows[0].id, deletedAt: t });
+}
+
+export async function toggleReaction(s: Session, id: unknown, emoji: unknown): Promise<void> {
+  if (!isUuid(id) || typeof emoji !== 'string' || !REACTIONS.has(emoji)) {
+    throw new HttpError(400, 'bad_message', 'Реакция не принята');
+  }
+  const msg = await ctx.db.query<{ id: string }>(
+    'select id from messages where id = $1 and pair_id = $2 and deleted_at is null and sender_id is not null',
+    [id, s.pairId],
+  );
+  if (!msg[0]) throw new HttpError(409, 'bad_message', 'Сообщение не найдено');
+  const cur = await ctx.db.query<{ emoji: string }>('select emoji from reactions where message_id = $1 and user_id = $2', [
+    id,
+    s.userId,
+  ]);
+  if (cur[0]?.emoji === emoji) {
+    await ctx.db.query('delete from reactions where message_id = $1 and user_id = $2', [id, s.userId]);
+  } else {
+    await ctx.db.query(
+      `insert into reactions (message_id, user_id, emoji) values ($1, $2, $3)
+       on conflict (message_id, user_id) do update set emoji = excluded.emoji`,
+      [id, s.userId, emoji],
+    );
+  }
+  const reactions = await ctx.db.query<ReactRow>('select message_id, user_id, emoji from reactions where message_id = $1', [
+    id,
+  ]);
+  await broadcast(s.pairId, {
+    t: 'message:reacted',
+    id,
+    reactions: reactions.map((r) => ({ userId: r.user_id, emoji: r.emoji })),
+  });
 }

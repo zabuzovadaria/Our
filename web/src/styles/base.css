@@ -375,7 +375,7 @@ textarea.input {
   display: flex;
   align-items: center;
   gap: 4px;
-  min-height: 56px;
+  min-height: calc(56px + var(--safe-top));
   padding: var(--safe-top) 6px 0;
   background: var(--surface);
   border-bottom: 1px solid var(--line);

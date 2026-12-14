@@ -242,7 +242,10 @@ export const IconSticker = ({ size }: P) => (
 );
 export const IconSync = ({ size }: P) => (
   <Svg size={size}>
-    <path d="M19.500 12a7.500 7.500 0 0 1-13 5.100M4.500 12a7.500 7.500 0 0 1 13-5.100M17.500 3v4h-4M6.500 21v-4h4" />
+    <path d="M4.2 12a7.8 7.8 0 0 1 13.2-5.5L19.8 8.4" />
+    <path d="M19.8 4.2v4.2h-4.2" />
+    <path d="M19.8 12a7.8 7.8 0 0 1-13.2 5.5L4.2 15.6" />
+    <path d="M4.2 19.8v-4.2h4.2" />
   </Svg>
 );
 export const IconStop = ({ size }: P) => (

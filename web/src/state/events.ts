@@ -34,6 +34,9 @@ function handle(ev: ServerEvent): void {
       return;
     }
     case 'message:new':
+    case 'message:edited':
+    case 'message:deleted':
+    case 'message:reacted':
     case 'message:status':
     case 'history:cleared':
       void handleChatEvent(ev);

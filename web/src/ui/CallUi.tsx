@@ -7,15 +7,17 @@ import {
   devicePrefs,
   hangup,
   setMinimized,
+  setPip,
   switchCamera,
   toggleCam,
   toggleMic,
   useCall,
 } from '../state/call.ts';
-import { useApp } from '../state/store.ts';
+import { toast, useApp } from '../state/store.ts';
 import { HeartButton } from './HeartButton.tsx';
 import { Avatar, useTicker } from './common.tsx';
 import {
+  IconExpand,
   IconFlip,
   IconLock,
   IconMic,
@@ -77,11 +79,118 @@ export function RemoteAudio() {
     }
   }, [remote, tick]);
 
+  const pip = useCall((s) => s.pip);
   useEffect(() => {
-    if (ref.current && canSetVolume) ref.current.volume = volume;
-  }, [volume]);
+    if (ref.current && canSetVolume) ref.current.volume = pip ? 0 : volume;
+  }, [volume, pip]);
 
   return <audio ref={ref} autoPlay />;
+}
+
+/** Плавающее окно звонка, когда уходите из приложения. */
+export function CallPip() {
+  const phase = useCall((s) => s.phase);
+  const remote = useCall((s) => s.remote);
+  const tick = useCall((s) => s.tick);
+  const partner = useApp((s) => s.partner?.name ?? 'Звонок');
+  const ref = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (phase === 'idle' || !remote) {
+      el.srcObject = null;
+      if (document.pictureInPictureElement === el) void document.exitPictureInPicture().catch(() => {});
+      setPip(false);
+      return;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = 360;
+    canvas.height = 200;
+    const ctx = canvas.getContext('2d');
+    const paint = () => {
+      if (!ctx) return;
+      ctx.fillStyle = '#161922';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#e87892';
+      ctx.beginPath();
+      ctx.arc(180, 78, 36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#eef1fb';
+      ctx.font = '600 22px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(partner, 180, 150);
+    };
+    paint();
+    const stream = canvas.captureStream(2);
+    const video = remote.getVideoTracks().find((t) => t.readyState === 'live');
+    if (video) stream.addTrack(video);
+    const audio = remote.getAudioTracks().find((t) => t.readyState === 'live');
+    if (audio) stream.addTrack(audio);
+    el.srcObject = stream;
+    el.muted = true;
+    const withPip = el as HTMLVideoElement & { autoPictureInPicture?: boolean };
+    withPip.autoPictureInPicture = true;
+    void el.play().catch(() => {});
+    const onEnter = () => {
+      el.muted = false;
+      setPip(true);
+    };
+    const onLeave = () => {
+      el.muted = true;
+      setPip(false);
+    };
+    el.addEventListener('enterpictureinpicture', onEnter);
+    el.addEventListener('leavepictureinpicture', onLeave);
+    return () => {
+      el.removeEventListener('enterpictureinpicture', onEnter);
+      el.removeEventListener('leavepictureinpicture', onLeave);
+      stream.getTracks().forEach((t) => {
+        if (t.kind !== 'audio' && t.kind !== 'video') t.stop();
+        else if (!remote.getTracks().includes(t)) t.stop();
+      });
+    };
+  }, [phase, remote, tick, partner]);
+
+  useEffect(() => {
+    const onHide = () => {
+      const el = ref.current;
+      if (document.visibilityState !== 'hidden' || !el || phase !== 'active') return;
+      if (!document.pictureInPictureEnabled || document.pictureInPictureElement) return;
+      el.muted = false;
+      setPip(true);
+      void el.requestPictureInPicture().catch(() => {
+        el.muted = true;
+        setPip(false);
+      });
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, [phase]);
+
+  if (phase === 'idle') return null;
+  return <video ref={ref} className="call-pip-src" autoPlay playsInline />;
+}
+
+export async function openCallPip(): Promise<void> {
+  const el = document.querySelector<HTMLVideoElement>('.call-pip-src');
+  if (!el || !document.pictureInPictureEnabled) {
+    toast('Окно в окне на этом телефоне недоступно');
+    return;
+  }
+  try {
+    if (document.pictureInPictureElement === el) {
+      await document.exitPictureInPicture();
+      return;
+    }
+    el.muted = false;
+    setPip(true);
+    await el.requestPictureInPicture();
+  } catch {
+    el.muted = true;
+    setPip(false);
+    toast('Не удалось открыть окно звонка');
+  }
 }
 
 function useCallClock(): string {
@@ -194,6 +303,11 @@ export function CallScreen() {
           </button>
         )}
         <HeartButton className="in-call" />
+        {c.phase === 'active' && (
+          <button type="button" className="call-btn" onClick={() => void openCallPip()} aria-label="Окно в окне">
+            <IconExpand size={26} />
+          </button>
+        )}
         <button type="button" className="call-btn end" onClick={hangup} aria-label="Завершить звонок">
           <IconPhoneOff size={30} />
         </button>

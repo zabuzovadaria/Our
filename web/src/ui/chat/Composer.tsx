@@ -14,7 +14,7 @@ import {
 } from '../../lib/recorder.ts';
 import { socket } from '../../lib/socket.ts';
 import { useCall } from '../../state/call.ts';
-import { MAX_TEXT, sendRecording, sendText } from '../../state/chat.ts';
+import { MAX_TEXT, cancelEdit, editText, sendRecording, sendText, useEdit } from '../../state/chat.ts';
 import { stopPlayback } from '../../state/player.ts';
 import { app, toast } from '../../state/store.ts';
 import { HeartButton } from '../HeartButton.tsx';
@@ -79,6 +79,8 @@ function RecTimer({ startedAt }: { startedAt: number }) {
 export function Composer() {
   const [text, setText] = useState('');
   const [panel, setPanel] = useState<PanelTab | null>(null);
+  const edit = useEdit();
+  const root = useRef<HTMLDivElement>(null);
   const [panelLift, setPanelLift] = useState(false);
   const panelOpen = useRef(0);
   const panelTimer = useRef(0);
@@ -241,6 +243,10 @@ export function Composer() {
     if (!t) return;
     setText('');
     setTyping(false);
+    if (edit.id) {
+      void editText(edit.id, t).catch(() => toast('Не удалось изменить сообщение'));
+      return;
+    }
     void sendText(t);
     // Открытая панель эмодзи остаётся на месте: клавиатура не выскакивает поверх неё.
     if (!panel) area.current?.focus();
@@ -257,12 +263,47 @@ export function Composer() {
     });
   };
 
+  useEffect(() => {
+    if (!edit.id) return;
+    setText(edit.text);
+    closePanel();
+    area.current?.focus();
+  }, [edit.id, edit.text, closePanel]);
+
+  const panelNow = useRef(panel);
+  panelNow.current = panel;
+
+  useEffect(() => {
+    const down = (e: PointerEvent) => {
+      const node = e.target;
+      if (!(node instanceof Node) || root.current?.contains(node)) return;
+      area.current?.blur();
+      if (panelNow.current) closePanel();
+    };
+    document.addEventListener('pointerdown', down, true);
+    return () => document.removeEventListener('pointerdown', down, true);
+  }, [closePanel]);
+
   const hasText = text.trim().length > 0;
   const busyCall = callPhase !== 'idle';
   const RecIcon = mode === 'voice' ? IconMic : IconCamera;
 
   return (
-    <div className="composer">
+    <div className="composer" ref={root}>
+      {edit.id && (
+        <div className="edit-bar">
+          <span>Редактирование</span>
+          <button
+            type="button"
+            onClick={() => {
+              cancelEdit();
+              setText('');
+            }}
+          >
+            Отмена
+          </button>
+        </div>
+      )}
       {rec?.kind === 'video_note' && <NotePreview rec={rec} videoRef={preview} />}
       {!rec && <HeartButton className="floating" />}
       <div className="composer-row">
