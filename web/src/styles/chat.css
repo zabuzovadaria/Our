@@ -381,6 +381,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
   border-radius: 50%;
 }
 
@@ -647,16 +648,15 @@
 }
 
 .note-preview {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 100%;
-  height: 100vh;
-  display: grid;
-  place-items: center;
-  background: rgba(0, 0, 0, 0.6);
+  position: fixed;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: calc(96px + var(--safe-bottom));
+  background: rgba(8, 9, 14, 0.72);
   pointer-events: none;
-  z-index: 5;
 }
 
 .note-circle {
@@ -669,10 +669,14 @@
 }
 
 .note-circle video {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
   transform: scaleX(-1);
+  transform-origin: center;
 }
 
 /* ——— Сердечко ——— */

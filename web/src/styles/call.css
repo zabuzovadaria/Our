@@ -147,6 +147,7 @@
   width: 104px;
   height: 148px;
   object-fit: cover;
+  object-position: center;
   border-radius: 16px;
   background: #000;
   box-shadow: var(--shadow);

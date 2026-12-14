@@ -5,6 +5,7 @@ import type { CallEndReason, CallState, HelloEvent, ServerEvent } from '../../..
 import { api } from '../lib/api.ts';
 import { callAad, openBlob, sealBlob } from '../lib/crypto.ts';
 import { startRinging, unlockAudio } from '../lib/feedback.ts';
+import { lockStandardZoom } from '../lib/recorder.ts';
 import { socket } from '../lib/socket.ts';
 import { getKey, pairId } from './session.ts';
 import { app, errorText, toast } from './store.ts';
@@ -88,8 +89,8 @@ function audioConstraints(): MediaTrackConstraints {
 function videoConstraints(facing: Facing): MediaTrackConstraints {
   const id = devicePrefs.get('cam');
   return {
-    width: { ideal: 640 },
-    height: { ideal: 480 },
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
     frameRate: { ideal: 30, max: 30 },
     // Выбранная камера действует, пока человек не нажал «сменить камеру».
     ...(id && facing === 'user' ? { deviceId: { ideal: id } } : { facingMode: { ideal: facing } }),
@@ -172,10 +173,13 @@ const END_TEXT: Record<CallEndReason, (isCaller: boolean, wasActive: boolean) =>
 };
 
 async function getMedia(video: boolean, facing: Facing): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia({
+  const stream = await navigator.mediaDevices.getUserMedia({
     audio: audioConstraints(),
     video: video ? videoConstraints(facing) : false,
   });
+  const track = stream.getVideoTracks()[0];
+  if (track) await lockStandardZoom(track);
+  return stream;
 }
 
 function adoptLocal(stream: MediaStream): void {
@@ -480,6 +484,7 @@ async function setCamera(on: boolean, facing: Facing): Promise<void> {
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(facing) });
       videoTrack = s.getVideoTracks()[0] ?? null;
+      if (videoTrack) await lockStandardZoom(videoTrack);
     } catch (e) {
       toast(mediaErrorText(e));
     }

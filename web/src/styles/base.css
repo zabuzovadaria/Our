@@ -68,7 +68,7 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg-deep);
+  background: var(--bg);
   color: var(--text);
   font: 16px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;

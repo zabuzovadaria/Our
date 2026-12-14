@@ -4,8 +4,8 @@
 export type RecordKind = 'voice' | 'video_note';
 
 export const RECORD_LIMITS: Record<RecordKind, { maxSec: number; maxBytes: number }> = {
-  voice: { maxSec: 5 * 60, maxBytes: 4 * 1024 * 1024 },
-  video_note: { maxSec: 60, maxBytes: 8 * 1024 * 1024 },
+  voice: { maxSec: 5 * 60, maxBytes: 8 * 1024 * 1024 },
+  video_note: { maxSec: 60, maxBytes: 12 * 1024 * 1024 },
 };
 export const MIN_RECORD_SEC = 1;
 export const WAVE_BARS = 40;
@@ -71,11 +71,30 @@ function downsample(peaks: number[]): number[] {
   return out.map((v) => Math.round(Math.min(1, v / top) * 31));
 }
 
+/** iPhone открывает фронталку на 0.5×. Ставим 1× — обычный масштаб, как в камере. */
+export async function lockStandardZoom(track: MediaStreamTrack): Promise<void> {
+  const caps = track.getCapabilities?.() as { zoom?: { min: number; max: number } } | undefined;
+  const zoom = caps?.zoom;
+  if (!zoom || zoom.max < 1) return;
+  const target = Math.min(zoom.max, Math.max(zoom.min, 1));
+  try {
+    await track.applyConstraints({ advanced: [{ zoom: target } as unknown as MediaTrackConstraintSet] });
+  } catch {
+    /* зум на этом телефоне не переключается */
+  }
+}
+
 export async function startRecording(kind: RecordKind): Promise<ActiveRecording> {
   const mime = recordMime(kind);
   if (!mime) throw new Error('unsupported');
 
-  const audio: MediaTrackConstraints = { channelCount: 1, echoCancellation: true, noiseSuppression: true };
+  const audio: MediaTrackConstraints = {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+    channelCount: { ideal: 1 },
+    sampleRate: { ideal: 48_000 },
+  };
   const stream = await navigator.mediaDevices.getUserMedia(
     kind === 'voice'
       ? { audio }
@@ -83,29 +102,35 @@ export async function startRecording(kind: RecordKind): Promise<ActiveRecording>
           audio,
           video: {
             facingMode: 'user',
-            width: { ideal: 480 },
-            height: { ideal: 480 },
-            aspectRatio: { ideal: 1 },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
             frameRate: { ideal: 30, max: 30 },
           },
         },
   );
 
+  const videoTrack = stream.getVideoTracks()[0];
+  if (videoTrack) await lockStandardZoom(videoTrack);
+
   const rec = new MediaRecorder(stream, {
     mimeType: mime,
-    audioBitsPerSecond: 32_000,
-    ...(kind === 'video_note' ? { videoBitsPerSecond: 800_000 } : {}),
+    // AAC на 32 кбит/с звучит глухо. 128 кбит/с — нормальная речь, файл всё ещё небольшой.
+    audioBitsPerSecond: 128_000,
+    ...(kind === 'video_note' ? { videoBitsPerSecond: 900_000 } : {}),
   });
   const chunks: Blob[] = [];
   rec.ondataavailable = (e) => {
     if (e.data.size) chunks.push(e.data);
   };
 
-  // Громкость снимаем сами, чтобы нарисовать дорожку голосового.
+  // Громкость снимаем с копии дорожки. На iPhone анализатор, подключённый
+  // к той же дорожке, что и запись, делает звук тихим и рваным.
   const ac = new AudioContext();
   const analyser = ac.createAnalyser();
   analyser.fftSize = 512;
-  ac.createMediaStreamSource(stream).connect(analyser);
+  const meterTrack = stream.getAudioTracks()[0]?.clone();
+  const meter = meterTrack ? new MediaStream([meterTrack]) : null;
+  if (meter) ac.createMediaStreamSource(meter).connect(analyser);
   const buf = new Uint8Array(analyser.fftSize);
   const peaks: number[] = [];
   let current = 0;
@@ -122,6 +147,7 @@ export async function startRecording(kind: RecordKind): Promise<ActiveRecording>
     if (cleaned) return;
     cleaned = true;
     clearInterval(sampler);
+    meterTrack?.stop();
     for (const t of stream.getTracks()) t.stop();
     void ac.close().catch(() => {});
   };
