@@ -79,8 +79,8 @@
   z-index: 22;
   margin: 0;
   width: 100%;
-  /* iPhone просит под полоской «домой» 34px; хватает 12px, чтобы подписи её не задевали. */
-  padding: 4px 6px max(4px, calc(env(safe-area-inset-bottom, 0px) - 22px));
+  /* iPhone просит под полоской «домой» 34px; хватает 20px, чтобы подписи её не задевали. */
+  padding: 4px 6px max(8px, calc(env(safe-area-inset-bottom, 0px) - 14px));
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
