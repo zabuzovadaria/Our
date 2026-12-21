@@ -87,7 +87,7 @@ export function embedUrl(link: CinemaSource): string {
     return `https://www.youtube.com/embed/${link.videoId}?${q}`;
   }
   // У ролика сообщества владелец отрицательный: oid=-123
-  const q = new URLSearchParams({ oid: link.oid, id: link.id, hd: '2' });
+  const q = new URLSearchParams({ oid: link.oid, id: link.id, hd: '2', js_api: '1' });
   if (link.hash) q.set('hash', link.hash);
   return `https://vk.com/video_ext.php?${q}`;
 }

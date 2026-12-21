@@ -35,6 +35,10 @@ interface CinemaStore {
   offerCall: boolean;
   /** Громкость фильма, 0…100 */
   filmVolume: number;
+  /** Связь пропала: фильм стоит, пока соединение не вернётся */
+  stalled: boolean;
+  /** Текущая секунда своего плеера */
+  liveT: number;
 }
 
 const empty: CinemaStore = {
@@ -45,6 +49,8 @@ const empty: CinemaStore = {
   countdownAt: null,
   offerCall: false,
   filmVolume: 40,
+  stalled: false,
+  liveT: 0,
 };
 
 export const useCinema = create<CinemaStore>(() => empty);
@@ -62,6 +68,27 @@ const partnerName = (): string => app().partner?.name ?? 'Партнёр';
 export function resetCinema(): void {
   set({ ...empty, filmVolume: app().settings.cinemaVolume });
   setApp({ cinemaChat: false });
+}
+
+export const notePlayerTime = (t: number): void => {
+  if (Number.isFinite(t)) set({ liveT: Math.max(0, t) });
+};
+
+/** Обрыв связи: фильм встаёт на паузу у обоих, если успеваем сказать. */
+export async function holdCinema(): Promise<void> {
+  if (!get().joined || !get().room) {
+    set({ stalled: true });
+    return;
+  }
+  set({ stalled: true });
+  const room = get().room!;
+  if (room.status !== 'playing') return;
+  const t = get().liveT || room.t;
+  await pushRoom({ status: 'paused', t, host: app().me?.id ?? room.host });
+}
+
+export function releaseCinemaHold(): void {
+  if (get().stalled) set({ stalled: false });
 }
 
 /** Вставили ссылку: открываем комнату и зовём партнёра. */
@@ -124,12 +151,12 @@ export function declineInvite(): void {
 
 export const dismissOfferCall = (): void => set({ offerCall: false });
 
-/** Ведущий меняет состояние: play, пауза, перемотка, название. */
+/** Любой из двоих меняет состояние: play, пауза, перемотка. Последнее действие — общее. */
 export async function pushRoom(patch: Partial<Room>): Promise<void> {
   const room = get().room;
   if (!room || !get().joined) return;
   const next: Room = { ...room, ...patch, at: patch.at ?? socket.serverNow() };
-  set({ room: next });
+  set({ room: next, liveT: typeof patch.t === 'number' ? patch.t : get().liveT });
   if (socket.open) socket.send({ t: 'cinema:state', blob: await seal(next) });
 }
 
@@ -171,7 +198,7 @@ export async function handleCinemaEvent(ev: ServerEvent): Promise<void> {
         const room = await open<Room>(ev.blob);
         const cur = get().room;
         if (cur && room.at < cur.at) return;
-        set({ room, invite: get().invite ? room : null });
+        set({ room, invite: get().invite ? room : null, liveT: room.t });
         return;
       }
       case 'cinema:countdown': {

@@ -2,8 +2,7 @@
 export function bindViewport(): void {
   const root = document.documentElement;
   const vv = window.visualViewport;
-  let full = Math.round(Math.max(window.innerHeight, (vv?.height ?? 0) + (vv?.offsetTop ?? 0)));
-  let settleUntil = 0;
+  let full = Math.round(window.innerHeight);
 
   const typing = () => {
     const el = document.activeElement;
@@ -12,22 +11,25 @@ export function bindViewport(): void {
 
   const apply = () => {
     const height = Math.round(vv?.height ?? window.innerHeight);
-    const offset = vv?.offsetTop ?? 0;
-    const visible = Math.round(height + offset);
+    const offset = Math.round(vv?.offsetTop ?? 0);
+    const visible = height + offset;
+    if (!typing()) full = Math.max(full, visible, window.innerHeight);
     const open = typing() && full - height > 80;
-    // Сразу после закрытия клавиатуры телефон ещё мгновение врёт про высоту. Старую не забываем.
-    if (open) settleUntil = Date.now() + 400;
-    const settling = !open && Date.now() < settleUntil && visible < full - 40;
-    if (!open && !settling) full = Math.max(visible, window.innerHeight);
     root.classList.toggle('keyboard', open);
-    root.style.setProperty('--vv-top', open ? `${Math.round(offset)}px` : '0px');
-    root.style.setProperty('--vv-height', `${open ? height : full}px`);
-    if (!open && offset > 1) window.scrollTo(0, 0);
+    if (open) {
+      root.style.setProperty('--vv-top', `${offset}px`);
+      root.style.setProperty('--vv-height', `${height}px`);
+      return;
+    }
+    root.style.setProperty('--vv-top', '0px');
+    root.style.removeProperty('--vv-height');
+    if (window.scrollY || offset > 1) window.scrollTo(0, 0);
   };
 
   apply();
   vv?.addEventListener('resize', apply);
   vv?.addEventListener('scroll', apply);
+  window.addEventListener('resize', apply);
   window.addEventListener('focusin', apply);
   window.addEventListener('focusout', () => {
     window.setTimeout(apply, 50);
@@ -35,7 +37,6 @@ export function bindViewport(): void {
   });
   window.addEventListener('orientationchange', () => {
     full = 0;
-    settleUntil = 0;
     window.setTimeout(apply, 150);
   });
 }

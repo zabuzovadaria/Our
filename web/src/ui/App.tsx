@@ -1,6 +1,6 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { keepScreenOn } from '../lib/platform.ts';
-import { useCall } from '../state/call.ts';
+import { setMinimized, useCall } from '../state/call.ts';
 import { unreadCount, useChat } from '../state/chat.ts';
 import { useCinema } from '../state/cinema.ts';
 import { type Tab, setApp, useApp } from '../state/store.ts';
@@ -65,6 +65,13 @@ function Main() {
 
   const chatInSheet = cinemaChat && tab === 'cinema';
 
+  // В кино полный экран звонка закрыл бы фильм: при входе на вкладку разговор сворачивается.
+  const seenTab = useRef(tab);
+  useEffect(() => {
+    if (tab === 'cinema' && seenTab.current !== 'cinema' && talking) setMinimized(true);
+    seenTab.current = tab;
+  }, [tab, talking]);
+
   return (
     <>
       {/* Вкладки не размонтируются: фильм и лента живут, пока открыта другая вкладка. */}
@@ -99,7 +106,7 @@ function Main() {
         </div>
       )}
 
-      {talking && minimized && <MiniCall />}
+      {talking && minimized && !(tab === 'cinema' && watching) && <MiniCall />}
       {talking && !minimized && <CallScreen />}
       {phase === 'incoming' && <IncomingCall />}
       <Viewer />

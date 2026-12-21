@@ -318,7 +318,10 @@ async function createPeer(): Promise<void> {
 
   peer.ontrack = (e) => {
     if (!remote.getTracks().includes(e.track)) remote.addTrack(e.track);
-    set({ tick: get().tick + 1 });
+    const bump = () => set({ tick: get().tick + 1 });
+    e.track.onmute = bump;
+    e.track.onunmute = bump;
+    bump();
   };
   peer.onicecandidate = (e) => {
     if (e.candidate) void sendSignal({ t: 'ice', c: e.candidate.toJSON() });
@@ -506,6 +509,52 @@ export const switchCamera = (): Promise<void> =>
   setCamera(true, get().facing === 'user' ? 'environment' : 'user');
 
 export const setMinimized = (minimized: boolean): void => set({ minimized });
+
+/** После фона iPhone часто гасит дорожки. Включаем их снова, звонок не рвём. */
+export async function reviveMedia(): Promise<void> {
+  const s = get();
+  if (s.phase === 'idle' || !s.local) return;
+  const audioDead = !audioTrack || audioTrack.readyState !== 'live';
+  const videoDead = s.camOn && (!videoTrack || videoTrack.readyState !== 'live');
+  if (!audioDead && !videoDead) {
+    if (audioTrack) audioTrack.enabled = s.micOn;
+    if (videoTrack) videoTrack.enabled = true;
+    set({ tick: s.tick + 1 });
+    return;
+  }
+  try {
+    const stream = await getMedia(s.camOn || videoDead, s.facing);
+    if (get().local !== s.local || get().phase === 'idle') {
+      for (const t of stream.getTracks()) t.stop();
+      return;
+    }
+    const nextAudio = stream.getAudioTracks()[0] ?? null;
+    const nextVideo = stream.getVideoTracks()[0] ?? null;
+    if (nextAudio) {
+      nextAudio.enabled = s.micOn;
+      audioTrack?.stop();
+      if (audioTrack) s.local.removeTrack(audioTrack);
+      s.local.addTrack(nextAudio);
+      audioTrack = nextAudio;
+      const sender = pc?.getSenders().find((x) => x.track?.kind === 'audio' || (!x.track && x !== videoSender()));
+      await sender?.replaceTrack(nextAudio);
+    }
+    if (s.camOn && nextVideo) {
+      await lockStandardZoom(nextVideo);
+      videoTrack?.stop();
+      if (videoTrack) s.local.removeTrack(videoTrack);
+      s.local.addTrack(nextVideo);
+      videoTrack = nextVideo;
+      await videoSender()?.replaceTrack(nextVideo);
+    } else {
+      nextVideo?.stop();
+    }
+    set({ local: s.local, camOn: !!videoTrack, micOn: s.micOn, tick: get().tick + 1 });
+    void sendMediaState();
+  } catch {
+    // доступ к микрофону снова спросят при следующем касании
+  }
+}
 export const setVoiceVolume = (v: number): void => set({ voiceVolume: Math.min(1, Math.max(0, v)) });
 
 // ——— События сервера ———

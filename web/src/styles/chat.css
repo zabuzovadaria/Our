@@ -1,3 +1,7 @@
+.screen.chat {
+  position: relative;
+}
+
 .chat-head {
   gap: 10px;
   padding-left: 14px;
@@ -519,6 +523,7 @@
 .composer {
   flex: none;
   position: relative;
+  z-index: 7;
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
@@ -648,13 +653,13 @@
 }
 
 .note-preview {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 6;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding-bottom: calc(96px + var(--safe-bottom));
+  padding-bottom: var(--note-cut, 60px);
   background: rgba(8, 9, 14, 0.72);
   pointer-events: none;
 }

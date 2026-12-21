@@ -3,9 +3,9 @@ import type { ServerEvent } from '../../../shared/types.ts';
 import { unlockAudio } from '../lib/feedback.ts';
 import { socket } from '../lib/socket.ts';
 import { removeCustomWallpaper } from '../lib/wallpapers.ts';
-import { handleCallEvent, resetCall, syncCallOnHello } from './call.ts';
+import { handleCallEvent, resetCall, reviveMedia, syncCallOnHello, useCall } from './call.ts';
 import { acknowledge, handleChatEvent, loadChat, resetChat, setHeartHandler, syncChat, useChat } from './chat.ts';
-import { handleCinemaEvent, resetCinema, syncCinemaOnHello } from './cinema.ts';
+import { handleCinemaEvent, holdCinema, releaseCinemaHold, resetCinema, syncCinemaOnHello } from './cinema.ts';
 import { receiveHeart, receivePulse } from './hearts.ts';
 import { forgetDecrypted } from './media.ts';
 import { onEnter, onReset, refreshMe, resetLocal } from './session.ts';
@@ -55,6 +55,8 @@ function handle(ev: ServerEvent): void {
         partnerTyping: ev.online ? app().partnerTyping : false,
         partner: partner && ev.lastSeen ? { ...partner, lastSeen: ev.lastSeen } : partner,
       });
+      if (!ev.online) void holdCinema();
+      else releaseCinemaHold();
       return;
     }
     case 'heart:pulse':
@@ -118,7 +120,13 @@ export function initEvents(): void {
     if (!open) {
       setApp({ partnerTyping: false });
       receivePulse(false);
-    }
+      void holdCinema();
+    } else releaseCinemaHold();
+  });
+
+  useCall.subscribe((s, prev) => {
+    if (s.reconnecting && !prev.reconnecting) void holdCinema();
+    if (!s.reconnecting && prev.reconnecting && socket.open) releaseCinemaHold();
   });
 
   setHeartHandler(receiveHeart);
@@ -139,6 +147,7 @@ export function initEvents(): void {
     if (document.visibilityState === 'visible') {
       socket.nudge();
       acknowledge();
+      void reviveMedia();
     }
   });
   window.addEventListener('online', () => socket.nudge());

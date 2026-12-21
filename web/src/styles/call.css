@@ -19,11 +19,11 @@
 
 .call-pip-src {
   position: fixed;
-  width: 8px;
-  height: 8px;
+  width: 160px;
+  height: 90px;
   left: 0;
   bottom: 0;
-  opacity: 0.02;
+  opacity: 0.04;
   pointer-events: none;
 }
 

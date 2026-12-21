@@ -1,5 +1,6 @@
 // Поле ввода: текст, эмодзи, стикеры, запись голосового и кружка.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { vibrate } from '../../lib/feedback.ts';
 import { mmss } from '../../lib/format.ts';
 import { canVibrate } from '../../lib/platform.ts';
@@ -50,16 +51,42 @@ function recordErrorText(e: unknown, kind: RecordKind): string {
   return 'Не удалось начать запись';
 }
 
-/** Свой кадр в круге, пока пишется кружок. */
+/** Экран чата, поверх которого рисуется кружок: шторка в кино или основная вкладка. */
+function chatScreen(): HTMLElement | null {
+  const sheet = document.querySelector('.chat-sheet .screen.chat');
+  if (sheet instanceof HTMLElement) return sheet;
+  const pane = document.querySelector('.pane:not([hidden]) .screen.chat');
+  return pane instanceof HTMLElement ? pane : null;
+}
+
+/** Свой кадр в круге, пока пишется кружок. Затемнение не заходит на кнопки записи. */
 function NotePreview({ rec, videoRef }: { rec: RecView; videoRef: RefObject<HTMLVideoElement | null> }) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
   useTicker(200);
+  useLayoutEffect(() => {
+    const screen = chatScreen();
+    setHost(screen);
+    if (!screen) return;
+    const composer = screen.querySelector('.composer');
+    const sync = () => {
+      const cut = composer instanceof HTMLElement ? composer.getBoundingClientRect().height : 0;
+      screen.style.setProperty('--note-cut', `${Math.round(cut)}px`);
+    };
+    sync();
+    const ro = new ResizeObserver(sync);
+    if (composer instanceof HTMLElement) ro.observe(composer);
+    return () => {
+      ro.disconnect();
+      screen.style.removeProperty('--note-cut');
+    };
+  }, []);
   useEffect(() => {
     const el = videoRef.current;
     if (el) el.srcObject = rec.stream;
-  }, [rec.stream, videoRef]);
+  }, [rec.stream, videoRef, host]);
   const frac = Math.min(1, (Date.now() - rec.startedAt) / 1000 / RECORD_LIMITS.video_note.maxSec);
   const ring = 2 * Math.PI * 48;
-  return (
+  const node = (
     <div className="note-preview" aria-hidden="true">
       <div className="note-circle">
         <video ref={videoRef} autoPlay muted playsInline />
@@ -69,6 +96,7 @@ function NotePreview({ rec, videoRef }: { rec: RecView; videoRef: RefObject<HTML
       </div>
     </div>
   );
+  return host ? createPortal(node, host) : node;
 }
 
 function RecTimer({ startedAt }: { startedAt: number }) {

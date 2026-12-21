@@ -87,50 +87,99 @@ export function RemoteAudio() {
   return <audio ref={ref} autoPlay />;
 }
 
+type PipVideo = HTMLVideoElement & {
+  autoPictureInPicture?: boolean;
+  webkitSupportsPresentationMode?: (mode: string) => boolean;
+  webkitSetPresentationMode?: (mode: string) => void;
+  webkitPresentationMode?: string;
+};
+
+function pipVideo(): PipVideo | null {
+  return (
+    document.querySelector<PipVideo>('video.call-pip-src') ??
+    document.querySelector<PipVideo>('video.call-remote-video')
+  );
+}
+
+function remotePicture(stream: MediaStream | null): boolean {
+  const track = stream?.getVideoTracks().find((t) => t.readyState === 'live');
+  return !!track && !track.muted;
+}
+
+function enterPip(el: PipVideo): Promise<void> {
+  // Голос партнёра уже идёт через RemoteAudio. В окне звук нужен только запасному элементу.
+  el.muted = !el.classList.contains('call-pip-src');
+  void el.play().catch(() => {});
+  if (el.webkitSupportsPresentationMode?.('picture-in-picture')) {
+    el.webkitSetPresentationMode?.('picture-in-picture');
+    setPip(true);
+    return Promise.resolve();
+  }
+  if (!document.pictureInPictureEnabled) return Promise.reject(new Error('pip'));
+  // Запрос должен уйти в том же нажатии: иначе браузер считает, что жеста не было.
+  const started =
+    document.pictureInPictureElement === el ? Promise.resolve() : el.requestPictureInPicture().then(() => {});
+  return started.then(() => setPip(true));
+}
+
+async function leavePip(el: PipVideo): Promise<void> {
+  if (el.webkitPresentationMode === 'picture-in-picture') el.webkitSetPresentationMode?.('inline');
+  if (document.pictureInPictureElement === el) await document.exitPictureInPicture();
+  if (el.classList.contains('call-remote-video')) el.muted = true;
+  setPip(false);
+}
+
 /** Плавающее окно звонка, когда уходите из приложения. */
 export function CallPip() {
   const phase = useCall((s) => s.phase);
   const remote = useCall((s) => s.remote);
+  const remoteCam = useCall((s) => s.remoteCam);
   const tick = useCall((s) => s.tick);
   const partner = useApp((s) => s.partner?.name ?? 'Звонок');
   const ref = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
-    const el = ref.current;
+    const el = ref.current as PipVideo | null;
     if (!el) return;
     if (phase === 'idle' || !remote) {
       el.srcObject = null;
-      if (document.pictureInPictureElement === el) void document.exitPictureInPicture().catch(() => {});
-      setPip(false);
+      void leavePip(el).catch(() => {});
       return;
     }
-    const canvas = document.createElement('canvas');
-    canvas.width = 360;
-    canvas.height = 200;
-    const ctx = canvas.getContext('2d');
-    const paint = () => {
-      if (!ctx) return;
-      ctx.fillStyle = '#161922';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#e87892';
-      ctx.beginPath();
-      ctx.arc(180, 78, 36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#eef1fb';
-      ctx.font = '600 22px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(partner, 180, 150);
-    };
-    paint();
-    const stream = canvas.captureStream(2);
-    const video = remote.getVideoTracks().find((t) => t.readyState === 'live');
-    if (video) stream.addTrack(video);
-    const audio = remote.getAudioTracks().find((t) => t.readyState === 'live');
-    if (audio) stream.addTrack(audio);
-    el.srcObject = stream;
+    // Если у партнёра есть живое видео, в окно уходит именно оно. Иначе рисуем карточку со звуком.
+    const liveVideo = remoteCam && remotePicture(remote);
+    let canvasTrack: MediaStreamTrack | null = null;
+    let timer = 0;
+    if (liveVideo) {
+      el.srcObject = remote;
+    } else {
+      const canvas = document.createElement('canvas');
+      canvas.width = 360;
+      canvas.height = 200;
+      const ctx = canvas.getContext('2d');
+      const paint = () => {
+        if (!ctx) return;
+        ctx.fillStyle = '#161922';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#e87892';
+        ctx.beginPath();
+        ctx.arc(180, 78, 36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#eef1fb';
+        ctx.font = '600 22px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(partner, 180, 150);
+      };
+      paint();
+      timer = window.setInterval(paint, 1000);
+      const stream = canvas.captureStream(4);
+      canvasTrack = stream.getVideoTracks()[0] ?? null;
+      const audio = remote.getAudioTracks().find((t) => t.readyState === 'live');
+      if (audio) stream.addTrack(audio);
+      el.srcObject = stream;
+    }
     el.muted = true;
-    const withPip = el as HTMLVideoElement & { autoPictureInPicture?: boolean };
-    withPip.autoPictureInPicture = true;
+    el.autoPictureInPicture = true;
     void el.play().catch(() => {});
     const onEnter = () => {
       el.muted = false;
@@ -142,55 +191,85 @@ export function CallPip() {
     };
     el.addEventListener('enterpictureinpicture', onEnter);
     el.addEventListener('leavepictureinpicture', onLeave);
+    const onWebkit = () => {
+      const on = el.webkitPresentationMode === 'picture-in-picture';
+      el.muted = !on;
+      setPip(on);
+    };
+    el.addEventListener('webkitpresentationmodechanged', onWebkit);
     return () => {
+      clearInterval(timer);
       el.removeEventListener('enterpictureinpicture', onEnter);
       el.removeEventListener('leavepictureinpicture', onLeave);
-      stream.getTracks().forEach((t) => {
-        if (t.kind !== 'audio' && t.kind !== 'video') t.stop();
-        else if (!remote.getTracks().includes(t)) t.stop();
-      });
+      el.removeEventListener('webkitpresentationmodechanged', onWebkit);
+      canvasTrack?.stop();
     };
-  }, [phase, remote, tick, partner]);
+  }, [phase, remote, remoteCam, tick, partner]);
 
   useEffect(() => {
     const onHide = () => {
-      const el = ref.current;
-      if (document.visibilityState !== 'hidden' || !el || phase !== 'active') return;
-      if (!document.pictureInPictureEnabled || document.pictureInPictureElement) return;
-      el.muted = false;
-      setPip(true);
-      void el.requestPictureInPicture().catch(() => {
+      if (document.visibilityState !== 'hidden' || phase !== 'active') return;
+      const el = pipVideo();
+      if (!el) return;
+      void enterPip(el).catch(() => {
         el.muted = true;
         setPip(false);
       });
     };
     document.addEventListener('visibilitychange', onHide);
-    return () => document.removeEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onHide);
+    };
   }, [phase]);
 
   if (phase === 'idle') return null;
   return <video ref={ref} className="call-pip-src" autoPlay playsInline />;
 }
 
-export async function openCallPip(): Promise<void> {
-  const el = document.querySelector<HTMLVideoElement>('.call-pip-src');
-  if (!el || !document.pictureInPictureEnabled) {
+export function openCallPip(): void {
+  const el = pipVideo();
+  if (!el) {
     toast('Окно в окне на этом телефоне недоступно');
     return;
   }
-  try {
-    if (document.pictureInPictureElement === el) {
-      await document.exitPictureInPicture();
-      return;
-    }
-    el.muted = false;
-    setPip(true);
-    await el.requestPictureInPicture();
-  } catch {
-    el.muted = true;
+  const open =
+    document.pictureInPictureElement === el || el.webkitPresentationMode === 'picture-in-picture';
+  if (open) {
+    void leavePip(el).catch(() => {});
+    return;
+  }
+  void enterPip(el).catch(() => {
+    el.muted = el.classList.contains('call-pip-src');
     setPip(false);
     toast('Не удалось открыть окно звонка');
-  }
+  });
+}
+
+/** Лица поверх фильма: партнёр крупнее, своё видео меньше. */
+export function CinemaFaces() {
+  const c = useCall();
+  const partner = useApp((s) => s.partner);
+  if (c.phase === 'idle' || c.phase === 'incoming') return null;
+  const showRemote = c.remoteCam && remotePicture(c.remote);
+  return (
+    <div className="cinema-faces">
+      <div className={`cinema-face partner ${showRemote ? 'with-video' : ''}`}>
+        {showRemote ? (
+          <StreamVideo stream={c.remote} tick={c.tick} className="call-remote-video" />
+        ) : (
+          <Avatar user={partner} size={44} />
+        )}
+        <span>{c.reconnecting ? 'нет связи…' : (partner?.name ?? 'Партнёр')}</span>
+      </div>
+      {c.camOn && c.local && (
+        <div className="cinema-face self">
+          <StreamVideo stream={c.local} tick={c.tick} className={c.facing === 'user' ? 'mirror' : ''} />
+        </div>
+      )}
+    </div>
+  );
 }
 
 function useCallClock(): string {
@@ -244,7 +323,7 @@ export function CallScreen() {
 
   return (
     <div className={`call ${showRemote ? 'with-video' : ''}`} role="dialog" aria-label="Звонок">
-      {showRemote && <StreamVideo stream={c.remote} tick={c.tick} className="call-remote" />}
+      {showRemote && <StreamVideo stream={c.remote} tick={c.tick} className="call-remote call-remote-video" />}
       <div className="call-top">
         <button type="button" className="call-min" onClick={() => setMinimized(true)} aria-label="Свернуть звонок">
           <IconMinimize />
@@ -304,7 +383,7 @@ export function CallScreen() {
         )}
         <HeartButton className="in-call" />
         {c.phase === 'active' && (
-          <button type="button" className="call-btn" onClick={() => void openCallPip()} aria-label="Окно в окне">
+          <button type="button" className="call-btn" onClick={() => openCallPip()} aria-label="Окно в окне">
             <IconExpand size={26} />
           </button>
         )}
@@ -376,7 +455,7 @@ export function MiniCall() {
       }}
     >
       {showRemote ? (
-        <StreamVideo stream={c.remote} tick={c.tick} />
+        <StreamVideo stream={c.remote} tick={c.tick} className="call-remote-video" />
       ) : (
         <div className="mini-face">
           <Avatar user={partner} size={52} />

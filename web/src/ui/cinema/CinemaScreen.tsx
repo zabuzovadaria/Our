@@ -1,6 +1,6 @@
 // Вкладка «Кино»: ссылка, приглашение, плеер и разговор рядом.
 import { type FormEvent, useEffect, useState } from 'react';
-import { embedUrl, shortUrl } from '../../lib/links.ts';
+import { shortUrl } from '../../lib/links.ts';
 import { socket } from '../../lib/socket.ts';
 import { hangup, setVoiceVolume, startCall, toggleCam, toggleMic, useCall } from '../../state/call.ts';
 import { unreadCount, useChat } from '../../state/chat.ts';
@@ -18,7 +18,7 @@ import {
   useCinema,
 } from '../../state/cinema.ts';
 import { setApp, useApp } from '../../state/store.ts';
-import { canSetVolume } from '../CallUi.tsx';
+import { CinemaFaces, canSetVolume, openCallPip } from '../CallUi.tsx';
 import { HeartButton } from '../HeartButton.tsx';
 import { Confirm, Dialog, TopBar } from '../common.tsx';
 import {
@@ -30,11 +30,13 @@ import {
   IconMicOff,
   IconPhone,
   IconPhoneOff,
+  IconExpand,
   IconSync,
   IconVideo,
   IconVideoOff,
   IconVolume,
 } from '../icons.tsx';
+import { VkPlayer } from './VkPlayer.tsx';
 import { YouTubePlayer } from './YouTubePlayer.tsx';
 
 const roomTitle = (room: Room): string => room.title || shortUrl(room.url);
@@ -237,6 +239,11 @@ function CallPanel() {
         {unread > 0 && <span className="badge">{unread > 99 ? '99+' : unread}</span>}
       </button>
       {talking && (
+        <button type="button" className="bar-btn" onClick={() => openCallPip()} aria-label="Окно в окне">
+          <IconExpand />
+        </button>
+      )}
+      {talking && (
         <button type="button" className="bar-btn end" onClick={hangup} aria-label="Завершить звонок">
           <IconPhoneOff />
         </button>
@@ -254,13 +261,15 @@ function Watching({ room }: { room: Room }) {
   const offerCall = useCinema((s) => s.offerCall);
   const voiceVolume = useCall((s) => s.voiceVolume);
   const talking = useCall((s) => s.phase !== 'idle');
+  const stalled = useCinema((s) => s.stalled);
   const [another, setAnother] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [vkManual, setVkManual] = useState(false);
   const isHost = room.host === me?.id;
-  const hostName = isHost ? 'вы' : (partner?.name ?? 'партнёр');
   const vk = room.link.source === 'vk';
 
   useEffect(() => setAnother(false), [room.url]);
+  useEffect(() => setVkManual(false), [room.url]);
 
   return (
     <>
@@ -268,16 +277,11 @@ function Watching({ room }: { room: Room }) {
         {room.link.source === 'youtube' ? (
           <YouTubePlayer link={room.link} />
         ) : (
-          <iframe
-            key={room.url}
-            title="Плеер ВК Видео"
-            src={embedUrl(room.link)}
-            allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock"
-            allowFullScreen
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
+          <VkPlayer link={room.link} onManual={setVkManual} />
         )}
-        {countdownAt && <Countdown at={countdownAt} isHost={isHost} />}
+        {countdownAt && vkManual && <Countdown at={countdownAt} isHost={isHost} />}
+        {stalled && <div className="player-stall">Связь прервалась. Фильм на паузе</div>}
+        <CinemaFaces />
       </div>
 
       <div className="scroll">
@@ -285,34 +289,27 @@ function Watching({ room }: { room: Room }) {
           <div className="cinema-title">
             <b>{roomTitle(room)}</b>
             <span className="muted small">
-              {partnerIn ? `${partner?.name ?? 'Партнёр'} смотрит с вами` : `Ждём ${partner?.name ?? 'партнёра'}…`} ·
-              ведёт: {hostName}
+              {partnerIn ? `${partner?.name ?? 'Партнёр'} смотрит с вами` : `Ждём ${partner?.name ?? 'партнёра'}…`}
             </span>
           </div>
 
-          {vk ? (
+          {vk && vkManual ? (
             <div className="cinema-card">
               <button type="button" className="btn primary block" disabled={!!countdownAt} onClick={() => void startCountdown()}>
                 <IconSync size={20} />
                 {room.status === 'waiting' ? 'Начать вместе' : 'Синхронизировать'}
               </button>
               <p className="muted small">
-                Плеером ВК страница управлять не может. На счёт «ноль» оба нажимают play на самом плеере. Паузу тоже
-                ставьте вместе, а потом нажмите «Синхронизировать» и запустите с одной минуты.
+                Этот ролик ВК не даёт странице управлять плеером. На счёт «ноль» оба нажимают play. Паузу тоже ставьте
+                вместе.
               </p>
             </div>
           ) : (
             <div className="cinema-card">
               <p className="muted small">
-                {isHost
-                  ? 'Вы ведёте: ваши play, пауза и перемотка повторяются у партнёра.'
-                  : `Ведёт ${hostName}: play, пауза и перемотка повторяются у вас сами.`}
+                Play, пауза и перемотка сразу повторяются у второго. Если у кого-то пропадает связь, фильм встаёт на паузу
+                у обоих.
               </p>
-              {!isHost && (
-                <button type="button" className="btn block" onClick={() => void pushRoom({ host: me!.id })}>
-                  Вести мне
-                </button>
-              )}
             </div>
           )}
 
