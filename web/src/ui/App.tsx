@@ -106,7 +106,7 @@ function Main() {
         </div>
       )}
 
-      {talking && minimized && !(tab === 'cinema' && watching) && <MiniCall />}
+      {talking && minimized && <MiniCall />}
       {talking && !minimized && <CallScreen />}
       {phase === 'incoming' && <IncomingCall />}
       <Viewer />

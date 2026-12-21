@@ -1,9 +1,8 @@
 // Плеер YouTube. Play, пауза и перемотка любого из двоих повторяются у второго сами.
 import { useEffect, useRef, useState } from 'react';
 import { embedUrl } from '../../lib/links.ts';
-import { socket } from '../../lib/socket.ts';
-import { type Room, notePlayerTime, pushRoom, useCinema } from '../../state/cinema.ts';
-import { app } from '../../state/store.ts';
+import { type Room, pushRoom, useCinema } from '../../state/cinema.ts';
+import { type PlayerState, type Sync, startSync } from './sync.ts';
 
 interface YTPlayer {
   playVideo(): void;
@@ -36,12 +35,8 @@ declare global {
   }
 }
 
-const PLAYING = 1;
-const PAUSED = 2;
-const ENDED = 0;
-const BUFFERING = 3;
-/** Допустимое расхождение, секунды */
-const DRIFT = 1.5;
+/** Коды состояния плеера YouTube: -1 не запускался, 5 готов к запуску */
+const STATES: Record<number, PlayerState> = { 0: 'ended', 1: 'playing', 2: 'paused', 3: 'buffering' };
 
 let apiLoading: Promise<YTApi> | null = null;
 
@@ -68,27 +63,14 @@ function loadApi(): Promise<YTApi> {
   return apiLoading;
 }
 
-/** Где сейчас должен быть ролик по состоянию комнаты. */
-function targetTime(room: Room): number {
-  return room.status === 'playing' ? room.t + Math.max(0, socket.serverNow() - room.at) / 1000 : room.t;
-}
-
 export function YouTubePlayer({ link }: { link: Extract<Room['link'], { source: 'youtube' }> }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const player = useRef<YTPlayer | null>(null);
+  const sync = useRef<Sync | null>(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [needTap, setNeedTap] = useState(false);
   const volume = useCinema((s) => s.filmVolume);
-  const quietUntil = useRef(0);
-  const sent = useRef({ t: 0, at: 0, status: '' });
-  const localPlayAt = useRef(0);
-  const wasPlaying = useRef(false);
-
-  const hush = () => {
-    quietUntil.current = Date.now() + 900;
-  };
-  const quiet = () => Date.now() < quietUntil.current;
 
   useEffect(() => {
     let dead = false;
@@ -102,29 +84,12 @@ export function YouTubePlayer({ link }: { link: Extract<Room['link'], { source: 
             onReady: () => {
               if (dead) return;
               setReady(true);
-              const p = player.current;
               const room = useCinema.getState().room;
-              const title = p?.getVideoData?.().title;
+              const title = player.current?.getVideoData?.().title;
               if (title && room && !room.title) void pushRoom({ title, at: room.at });
             },
-            onStateChange: (e) => {
-              if (dead) return;
-              if (e.data === PLAYING) setNeedTap(false);
-              if (quiet()) return;
-              const p = player.current;
-              const room = useCinema.getState().room;
-              if (!p || !room || useCinema.getState().stalled) return;
-              if (e.data === PLAYING) {
-                localPlayAt.current = Date.now();
-              }
-              if (e.data === PLAYING || e.data === PAUSED || e.data === ENDED) {
-                const status = e.data === PLAYING ? 'playing' : 'paused';
-                const t = p.getCurrentTime();
-                notePlayerTime(t);
-                sent.current = { t, at: Date.now(), status };
-                void pushRoom({ status, t, host: app().me?.id ?? room.host });
-              }
-            },
+            // Любое нажатие на плеере сверяется с комнатой сразу, без ожидания таймера.
+            onStateChange: () => sync.current?.poke(),
             onError: (e) => {
               if (dead) return;
               setError(
@@ -155,79 +120,21 @@ export function YouTubePlayer({ link }: { link: Extract<Room['link'], { source: 
 
   useEffect(() => {
     if (!ready) return;
-    let tries = 0;
-    const sync = () => {
-      const p = player.current;
-      const room = useCinema.getState().room;
-      if (!p || !room || !useCinema.getState().joined) return;
-      const state = p.getPlayerState();
-      const cur = p.getCurrentTime();
-      notePlayerTime(cur);
-      if (state === PLAYING) setNeedTap(false);
-      const stalled = useCinema.getState().stalled;
-      const me = app().me?.id;
-
-      if (stalled) {
-        if (state === PLAYING || state === BUFFERING) {
-          hush();
-          p.pauseVideo();
-        }
-        return;
-      }
-
-      if (room.status === 'playing') {
-        const target = targetTime(room);
-        if (state !== PLAYING && state !== BUFFERING) {
-          hush();
-          p.seekTo(target, true);
-          p.playVideo();
-          if (++tries >= 2) setNeedTap(true);
-        } else {
-          tries = 0;
-          if (Math.abs(cur - target) > DRIFT) {
-            hush();
-            p.seekTo(target, true);
-          }
-        }
-        // Кто последним запустил ролик, раз в несколько секунд сверяет время для второго.
-        if (room.host === me && state === PLAYING) {
-          const s = sent.current;
-          const expected = s.status === 'playing' ? s.t + (Date.now() - s.at) / 1000 : cur;
-          if (Math.abs(cur - expected) > 1.2 || Date.now() - s.at > 4000) {
-            sent.current = { t: cur, at: Date.now(), status: 'playing' };
-            void pushRoom({ status: 'playing', t: cur });
-          }
-        }
-        return;
-      }
-
-      tries = 0;
-      const playingNow = state === PLAYING || state === BUFFERING;
-      if (playingNow && !wasPlaying.current) localPlayAt.current = Date.now();
-      wasPlaying.current = playingNow;
-      if (playingNow) {
-        // Локальный play публикуем сами: иначе цикл синка сразу ставит ролик обратно на паузу.
-        if (Date.now() - localPlayAt.current < 1200) {
-          sent.current = { t: cur, at: Date.now(), status: 'playing' };
-          void pushRoom({ status: 'playing', t: cur, host: me ?? room.host });
-        } else {
-          hush();
-          p.pauseVideo();
-        }
-      }
-      if (room.status === 'paused' && Math.abs(cur - room.t) > DRIFT) {
-        hush();
-        p.seekTo(room.t, true);
-      }
-    };
-    sync();
-    const timer = window.setInterval(sync, 1000);
-    const off = useCinema.subscribe((s, prev) => {
-      if (s.room !== prev.room || s.stalled !== prev.stalled) sync();
-    });
+    const p = () => player.current;
+    const s = startSync(
+      {
+        state: () => STATES[p()?.getPlayerState() ?? -1] ?? 'idle',
+        time: () => p()?.getCurrentTime() || 0,
+        play: () => p()?.playVideo(),
+        pause: () => p()?.pauseVideo(),
+        seek: (t) => p()?.seekTo(t, true),
+      },
+      setNeedTap,
+    );
+    sync.current = s;
     return () => {
-      clearInterval(timer);
-      off();
+      sync.current = null;
+      s.stop();
     };
   }, [ready]);
 

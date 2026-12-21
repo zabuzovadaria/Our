@@ -13,7 +13,7 @@ export interface Room {
   url: string;
   link: CinemaSource;
   title: string | null;
-  /** Кто ведёт: его плеер — источник правды */
+  /** Кто открыл кино: он может закрыть его у обоих. Плеером управляют оба */
   host: string;
   status: 'waiting' | 'playing' | 'paused';
   /** Секунда ролика на момент at (для YouTube) */
@@ -84,7 +84,7 @@ export async function holdCinema(): Promise<void> {
   const room = get().room!;
   if (room.status !== 'playing') return;
   const t = get().liveT || room.t;
-  await pushRoom({ status: 'paused', t, host: app().me?.id ?? room.host });
+  await pushRoom({ status: 'paused', t });
 }
 
 export function releaseCinemaHold(): void {

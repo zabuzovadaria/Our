@@ -18,7 +18,7 @@ import {
   useCinema,
 } from '../../state/cinema.ts';
 import { setApp, useApp } from '../../state/store.ts';
-import { CinemaFaces, canSetVolume, openCallPip } from '../CallUi.tsx';
+import { canSetVolume, openCallPip } from '../CallUi.tsx';
 import { HeartButton } from '../HeartButton.tsx';
 import { Confirm, Dialog, TopBar } from '../common.tsx';
 import {
@@ -281,7 +281,6 @@ function Watching({ room }: { room: Room }) {
         )}
         {countdownAt && vkManual && <Countdown at={countdownAt} isHost={isHost} />}
         {stalled && <div className="player-stall">Связь прервалась. Фильм на паузе</div>}
-        <CinemaFaces />
       </div>
 
       <div className="scroll">
@@ -300,8 +299,8 @@ function Watching({ room }: { room: Room }) {
                 {room.status === 'waiting' ? 'Начать вместе' : 'Синхронизировать'}
               </button>
               <p className="muted small">
-                Этот ролик ВК не даёт странице управлять плеером. На счёт «ноль» оба нажимают play. Паузу тоже ставьте
-                вместе.
+                Плеер ВК не ответил странице. Так бывает, когда автор закрыл ролик для других сайтов: попробуйте другую
+                ссылку. Этот ролик можно смотреть по счёту: на «ноль» оба нажимают play. Паузу тоже ставьте вместе.
               </p>
             </div>
           ) : (
@@ -314,7 +313,7 @@ function Watching({ room }: { room: Room }) {
           )}
 
           <div className="cinema-card">
-            {vk ? (
+            {vk && vkManual ? (
               <p className="slider-note">
                 <IconVolume size={18} />
                 Громкость фильма — на плеере ВК

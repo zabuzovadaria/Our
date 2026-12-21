@@ -247,31 +247,6 @@ export function openCallPip(): void {
   });
 }
 
-/** Лица поверх фильма: партнёр крупнее, своё видео меньше. */
-export function CinemaFaces() {
-  const c = useCall();
-  const partner = useApp((s) => s.partner);
-  if (c.phase === 'idle' || c.phase === 'incoming') return null;
-  const showRemote = c.remoteCam && remotePicture(c.remote);
-  return (
-    <div className="cinema-faces">
-      <div className={`cinema-face partner ${showRemote ? 'with-video' : ''}`}>
-        {showRemote ? (
-          <StreamVideo stream={c.remote} tick={c.tick} className="call-remote-video" />
-        ) : (
-          <Avatar user={partner} size={44} />
-        )}
-        <span>{c.reconnecting ? 'нет связи…' : (partner?.name ?? 'Партнёр')}</span>
-      </div>
-      {c.camOn && c.local && (
-        <div className="cinema-face self">
-          <StreamVideo stream={c.local} tick={c.tick} className={c.facing === 'user' ? 'mirror' : ''} />
-        </div>
-      )}
-    </div>
-  );
-}
-
 function useCallClock(): string {
   const startedAt = useCall((s) => s.startedAt);
   useTicker(1000, !!startedAt);
@@ -397,31 +372,82 @@ export function CallScreen() {
 
 const MINI_W = 112;
 const MINI_H = 150;
+const MINI_GAP = 8;
+const MINI_KEY = 'mini-call-pos';
 
-/** Разговор свёрнут: маленькое окно поверх чата, кино и настроек. Его можно двигать. */
+/** Куда окно поставили в прошлый раз: край экрана и высота */
+interface MiniSpot {
+  side: 'left' | 'right';
+  y: number;
+}
+
+function readSpot(): MiniSpot | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(MINI_KEY) ?? 'null') as MiniSpot | null;
+    return v && (v.side === 'left' || v.side === 'right') && Number.isFinite(v.y) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+let miniSpot: MiniSpot | null = readSpot();
+
+/**
+ * Разговор свёрнут: одно окно поверх чата, кино и настроек. В нём партнёр и, если камера включена, вы сами.
+ * Окно двигается пальцем и прилипает к ближнему краю. Нажатие возвращает к звонку.
+ */
 export function MiniCall() {
   const partner = useApp((s) => s.partner);
   const c = useCall();
   const clock = useCallClock();
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-  const drag = useRef({ on: false, moved: false, dx: 0, dy: 0 });
   const box = useRef<HTMLDivElement>(null);
-  const showRemote = c.remoteCam && c.phase === 'active';
+  const drag = useRef({ on: false, moved: false, dx: 0, dy: 0 });
+  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const showRemote = c.phase === 'active' && c.remoteCam && remotePicture(c.remote);
+  const showSelf = c.camOn && !!c.local;
 
-  const clamp = (x: number, y: number) => {
-    const parent = box.current?.parentElement?.getBoundingClientRect();
-    const w = parent?.width ?? window.innerWidth;
-    const h = parent?.height ?? window.innerHeight;
-    return {
-      x: Math.min(w - MINI_W - 8, Math.max(8, x)),
-      y: Math.min(h - MINI_H - 8, Math.max(8, y)),
+  const area = () => {
+    const r = box.current?.parentElement?.getBoundingClientRect();
+    return { left: r?.left ?? 0, top: r?.top ?? 0, w: r?.width ?? window.innerWidth, h: r?.height ?? window.innerHeight };
+  };
+  const clampY = (y: number, h: number) => Math.min(h - MINI_H - MINI_GAP, Math.max(MINI_GAP, y));
+  const sideX = (side: MiniSpot['side'], w: number) => (side === 'left' ? MINI_GAP : w - MINI_W - MINI_GAP);
+
+  // Окно встаёт туда, где его оставили, и не уезжает за край при повороте телефона.
+  useEffect(() => {
+    const place = () => {
+      if (!miniSpot || drag.current.on) return;
+      const a = area();
+      setPos({ x: sideX(miniSpot.side, a.w), y: clampY(miniSpot.y, a.h) });
     };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, []);
+
+  const drop = () => {
+    const d = drag.current;
+    if (!d.on) return;
+    d.on = false;
+    setDragging(false);
+    if (!d.moved) return;
+    const a = area();
+    const r = box.current!.getBoundingClientRect();
+    const side: MiniSpot['side'] = r.left - a.left + MINI_W / 2 < a.w / 2 ? 'left' : 'right';
+    miniSpot = { side, y: clampY(r.top - a.top, a.h) };
+    try {
+      localStorage.setItem(MINI_KEY, JSON.stringify(miniSpot));
+    } catch {
+      // место не запомнится, окно всё равно работает
+    }
+    setPos({ x: sideX(side, a.w), y: miniSpot.y });
   };
 
   return (
     <div
       ref={box}
-      className={`mini-call ${showRemote ? 'with-video' : ''}`}
+      className={`mini-call ${showRemote ? 'with-video' : ''} ${dragging ? 'dragging' : ''}`}
       style={pos ? { left: pos.x, top: pos.y, right: 'auto' } : undefined}
       role="button"
       tabIndex={0}
@@ -431,28 +457,29 @@ export function MiniCall() {
       }}
       onPointerDown={(e) => {
         const r = e.currentTarget.getBoundingClientRect();
-        const parent = e.currentTarget.parentElement!.getBoundingClientRect();
-        drag.current = { on: true, moved: false, dx: e.clientX - r.left + parent.left, dy: e.clientY - r.top + parent.top };
+        drag.current = { on: true, moved: false, dx: e.clientX - r.left, dy: e.clientY - r.top };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (!d.on) return;
-        const next = clamp(e.clientX - d.dx, e.clientY - d.dy);
+        const a = area();
         const r = e.currentTarget.getBoundingClientRect();
-        const parent = e.currentTarget.parentElement!.getBoundingClientRect();
-        if (!d.moved && Math.hypot(next.x - (r.left - parent.left), next.y - (r.top - parent.top)) < 6) return;
+        const x = e.clientX - d.dx - a.left;
+        const y = e.clientY - d.dy - a.top;
+        if (!d.moved && Math.hypot(x - (r.left - a.left), y - (r.top - a.top)) < 6) return;
+        if (!d.moved) setDragging(true);
         d.moved = true;
-        setPos(next);
+        setPos({
+          x: Math.min(a.w - MINI_W - MINI_GAP, Math.max(MINI_GAP, x)),
+          y: clampY(y, a.h),
+        });
       }}
       onPointerUp={() => {
-        const d = drag.current;
-        if (d.on && !d.moved) setMinimized(false);
-        d.on = false;
+        if (drag.current.on && !drag.current.moved) setMinimized(false);
+        drop();
       }}
-      onPointerCancel={() => {
-        drag.current.on = false;
-      }}
+      onPointerCancel={drop}
     >
       {showRemote ? (
         <StreamVideo stream={c.remote} tick={c.tick} className="call-remote-video" />
@@ -460,6 +487,9 @@ export function MiniCall() {
         <div className="mini-face">
           <Avatar user={partner} size={52} />
         </div>
+      )}
+      {showSelf && (
+        <StreamVideo stream={c.local} tick={c.tick} className={`mini-self ${c.facing === 'user' ? 'mirror' : ''}`} />
       )}
       <span className="mini-label">
         {c.phase === 'active' ? (c.reconnecting ? 'нет связи…' : `на связи · ${clock}`) : 'вызов…'}

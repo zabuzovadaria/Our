@@ -23,7 +23,7 @@
   height: 90px;
   left: 0;
   bottom: 0;
-  opacity: 0.04;
+  opacity: 0.01;
   pointer-events: none;
 }
 
@@ -239,6 +239,17 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  /* Отпустили окно: оно доезжает до ближнего края */
+  transition:
+    left 0.22s ease,
+    top 0.22s ease,
+    box-shadow 0.15s ease;
+}
+
+.mini-call.dragging {
+  cursor: grabbing;
+  transition: none;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
 }
 
 .mini-call video {
@@ -247,6 +258,22 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Своё видео: маленькая вставка в углу того же окна */
+.mini-call video.mini-self {
+  inset: 6px 6px auto auto;
+  width: 36px;
+  height: 48px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.75);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-call {
+    transition: none;
+  }
 }
 
 .mini-face {

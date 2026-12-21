@@ -1,61 +1,34 @@
-// Плеер ВК. Если страница может управлять им, play и пауза синхронизируются сами.
+// Плеер ВК. Страница сама разговаривает с плеером сообщениями: сторонний скрипт ВК не нужен.
+// Play, пауза и перемотка любого из двоих повторяются у второго.
 import { useEffect, useRef, useState } from 'react';
 import { embedUrl } from '../../lib/links.ts';
-import { socket } from '../../lib/socket.ts';
-import { type Room, notePlayerTime, pushRoom, useCinema } from '../../state/cinema.ts';
-import { app } from '../../state/store.ts';
+import { type Room, useCinema } from '../../state/cinema.ts';
+import { type PlayerState, type Sync, startSync } from './sync.ts';
 
-interface VkPlayerApi {
-  play(): void;
-  pause(): void;
-  seek(time: number): void;
-  getCurrentTime(): number;
-  getState(): string;
-  on(event: string, listener: () => void): void;
-  destroy?: () => void;
+/** Что плеер ВК присылает странице */
+interface VkMessage {
+  event?: string;
+  state?: string;
+  time?: number;
+  duration?: number;
+  errorCode?: number;
 }
 
-interface VkApi {
-  VideoPlayer(frame: HTMLIFrameElement): VkPlayerApi;
-}
+const VK_ORIGIN = /^https:\/\/([\w-]+\.)*(vk\.com|vk\.ru|vkvideo\.ru)$/;
+const STATES: Record<string, PlayerState> = { playing: 'playing', paused: 'paused', ended: 'ended' };
+/** Сколько ждём ответа плеера. Ролик, закрытый для других сайтов, не отвечает вовсе */
+const ANSWER_MS = 12000;
 
-declare global {
-  interface Window {
-    VK?: VkApi;
-  }
-}
-
-const DRIFT = 1.5;
-
-let apiLoading: Promise<VkApi> | null = null;
-
-function loadApi(): Promise<VkApi> {
-  apiLoading ??= new Promise<VkApi>((resolve, reject) => {
-    if (window.VK?.VideoPlayer) {
-      resolve(window.VK);
-      return;
+function parse(data: unknown): VkMessage | null {
+  let v = data;
+  if (typeof v === 'string') {
+    try {
+      v = JSON.parse(v);
+    } catch {
+      return null;
     }
-    const s = document.createElement('script');
-    s.src = 'https://vk.com/js/api/videoplayer.js';
-    s.async = true;
-    s.onload = () => {
-      if (window.VK?.VideoPlayer) resolve(window.VK);
-      else {
-        apiLoading = null;
-        reject(new Error('vk'));
-      }
-    };
-    s.onerror = () => {
-      apiLoading = null;
-      reject(new Error('vk'));
-    };
-    document.head.append(s);
-  });
-  return apiLoading;
-}
-
-function targetTime(room: Room): number {
-  return room.status === 'playing' ? room.t + Math.max(0, socket.serverNow() - room.at) / 1000 : room.t;
+  }
+  return v && typeof v === 'object' && typeof (v as VkMessage).event === 'string' ? (v as VkMessage) : null;
 }
 
 export function VkPlayer({
@@ -63,163 +36,108 @@ export function VkPlayer({
   onManual,
 }: {
   link: Extract<Room['link'], { source: 'vk' }>;
+  /** Плеер не отвечает странице: остаётся только общий отсчёт */
   onManual: (manual: boolean) => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const player = useRef<VkPlayerApi | null>(null);
+  const sync = useRef<Sync | null>(null);
+  const live = useRef({ state: 'idle' as PlayerState, time: 0, ad: false });
   const [ready, setReady] = useState(false);
   const [manual, setManual] = useState(false);
-  const quietUntil = useRef(0);
-  const sent = useRef({ t: 0, at: 0, status: '' });
-  const localPlayAt = useRef(0);
-  const wasPlaying = useRef(false);
+  const [needTap, setNeedTap] = useState(false);
+  const [error, setError] = useState('');
+  const volume = useCinema((s) => s.filmVolume);
 
-  const hush = () => {
-    quietUntil.current = Date.now() + 900;
+  const send = (method: string, extra?: Record<string, unknown>) => {
+    frame.current?.contentWindow?.postMessage({ method, ...extra }, '*');
   };
-  const quiet = () => Date.now() < quietUntil.current;
 
   useEffect(() => {
     onManual(manual);
   }, [manual, onManual]);
 
   useEffect(() => {
-    let dead = false;
+    let inited = false;
+    live.current = { state: 'idle', time: 0, ad: false };
     setReady(false);
     setManual(false);
-    const el = frame.current;
-    if (!el) return;
-    void loadApi().then(
-      (VK) => {
-        if (dead || !frame.current) return;
-        const p = VK.VideoPlayer(frame.current);
-        player.current = p;
-        const publish = (status: 'playing' | 'paused') => {
-          if (dead || quiet() || useCinema.getState().stalled) return;
-          const room = useCinema.getState().room;
-          if (!room) return;
-          const t = p.getCurrentTime();
-          notePlayerTime(t);
-          sent.current = { t, at: Date.now(), status };
-          void pushRoom({ status, t, host: app().me?.id ?? room.host });
-        };
-        p.on('inited', () => {
-          if (!dead) setReady(true);
-        });
-        window.setTimeout(() => {
-          if (!dead) setReady(true);
-        }, 1200);
-        p.on('started', () => {
-          localPlayAt.current = Date.now();
-          publish('playing');
-        });
-        p.on('resumed', () => {
-          localPlayAt.current = Date.now();
-          publish('playing');
-        });
-        p.on('paused', () => publish('paused'));
-        p.on('ended', () => publish('paused'));
-        p.on('timeupdate', () => notePlayerTime(p.getCurrentTime()));
-        p.on('error', () => {
-          if (!dead) setManual(true);
-        });
-        window.setTimeout(() => {
-          if (!dead && !player.current) setManual(true);
-        }, 8000);
-      },
-      () => {
-        if (!dead) setManual(true);
-      },
-    );
-    return () => {
-      dead = true;
-      try {
-        player.current?.destroy?.();
-      } catch {
-        // плеер уже убран
+    setError('');
+
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== frame.current?.contentWindow || !VK_ORIGIN.test(e.origin)) return;
+      const m = parse(e.data);
+      if (!m) return;
+      if (!inited) {
+        inited = true;
+        setReady(true);
+        setManual(false);
       }
-      player.current = null;
+      const l = live.current;
+      if (typeof m.time === 'number' && Number.isFinite(m.time)) l.time = m.time;
+      if (m.state) l.state = STATES[m.state] ?? 'idle';
+      if (m.event === 'adStarted') l.ad = true;
+      if (m.event === 'adCompleted') l.ad = false;
+      if (m.event === 'error') setError('Видео не открылось: ролик недоступен. Вставьте другую ссылку.');
+      if (m.event === 'started' || m.event === 'resumed') setError('');
+      if (m.event !== 'timeupdate') sync.current?.poke();
+    };
+    window.addEventListener('message', onMessage);
+
+    // Плеер молчит, пока страница не представится. Повторяем, пока он не загрузится и не ответит.
+    const hello = window.setInterval(() => {
+      if (inited) clearInterval(hello);
+      else send('init');
+    }, 400);
+    const giveUp = window.setTimeout(() => {
+      if (!inited) setManual(true);
+    }, ANSWER_MS);
+
+    return () => {
+      window.removeEventListener('message', onMessage);
+      clearInterval(hello);
+      clearTimeout(giveUp);
     };
   }, [link.oid, link.id, link.hash]);
 
   useEffect(() => {
-    if (!ready || manual) return;
-    const sync = () => {
-      const p = player.current;
-      const room = useCinema.getState().room;
-      if (!p || !room || !useCinema.getState().joined) return;
-      const state = p.getState();
-      const cur = p.getCurrentTime();
-      notePlayerTime(cur);
-      const stalled = useCinema.getState().stalled;
-      const me = app().me?.id;
+    if (ready) send('set_volume', { volume: volume / 100 });
+  }, [ready, volume]);
 
-      if (stalled) {
-        if (state === 'playing') {
-          hush();
-          p.pause();
-        }
-        return;
-      }
-
-      if (room.status === 'playing') {
-        const target = targetTime(room);
-        if (state !== 'playing') {
-          hush();
-          p.seek(target);
-          p.play();
-        } else if (Math.abs(cur - target) > DRIFT) {
-          hush();
-          p.seek(target);
-        }
-        if (room.host === me && state === 'playing') {
-          const s = sent.current;
-          const expected = s.status === 'playing' ? s.t + (Date.now() - s.at) / 1000 : cur;
-          if (Math.abs(cur - expected) > 1.2 || Date.now() - s.at > 4000) {
-            sent.current = { t: cur, at: Date.now(), status: 'playing' };
-            void pushRoom({ status: 'playing', t: cur });
-          }
-        }
-        return;
-      }
-
-      const playingNow = state === 'playing';
-      if (playingNow && !wasPlaying.current) localPlayAt.current = Date.now();
-      wasPlaying.current = playingNow;
-      if (playingNow) {
-        if (Date.now() - localPlayAt.current < 1200) {
-          sent.current = { t: cur, at: Date.now(), status: 'playing' };
-          void pushRoom({ status: 'playing', t: cur, host: me ?? room.host });
-        } else {
-          hush();
-          p.pause();
-        }
-      }
-      if (room.status === 'paused' && Math.abs(cur - room.t) > DRIFT) {
-        hush();
-        p.seek(room.t);
-      }
-    };
-    sync();
-    const timer = window.setInterval(sync, 1000);
-    const off = useCinema.subscribe((s, prev) => {
-      if (s.room !== prev.room || s.stalled !== prev.stalled) sync();
-    });
+  useEffect(() => {
+    if (!ready) return;
+    const s = startSync(
+      {
+        state: () => live.current.state,
+        time: () => live.current.time,
+        play: () => send('play'),
+        pause: () => send('pause'),
+        seek: (t) => send('seek', { time: Math.max(0, t) }),
+        busy: () => live.current.ad,
+      },
+      setNeedTap,
+    );
+    sync.current = s;
     return () => {
-      clearInterval(timer);
-      off();
+      sync.current = null;
+      s.stop();
     };
-  }, [ready, manual]);
+  }, [ready]);
 
   return (
-    <iframe
-      ref={frame}
-      key={`${link.oid}_${link.id}`}
-      title="Плеер ВК Видео"
-      src={embedUrl(link)}
-      allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock"
-      allowFullScreen
-      referrerPolicy="strict-origin-when-cross-origin"
-    />
+    <>
+      <iframe
+        ref={frame}
+        key={`${link.oid}_${link.id}`}
+        title="Плеер ВК Видео"
+        src={embedUrl(link)}
+        allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock"
+        allowFullScreen
+        referrerPolicy="strict-origin-when-cross-origin"
+      />
+      {needTap && !error && (
+        <div className="player-hint">Нажмите play на плеере. Если идёт реклама, фильм продолжится сразу после неё</div>
+      )}
+      {error && <div className="player-error">{error}</div>}
+    </>
   );
 }
