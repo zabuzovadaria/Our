@@ -70,6 +70,8 @@ import org.json.JSONArray;
 
 public class MainActivity extends BridgeActivity {
 
+    static volatile boolean inForeground = false;
+
     private boolean callActive = false;
     private boolean loggedIn = false;
     private boolean notifyEnabled = true;
@@ -103,7 +105,7 @@ public class MainActivity extends BridgeActivity {
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
             );
         notifyEnabled = getSharedPreferences("our", MODE_PRIVATE).getBoolean("notify", true);
-        createChannels();
+        Notices.ensureChannels(this);
         WebView webView = getBridge().getWebView();
         WebSettings settings = webView.getSettings();
 
@@ -251,9 +253,10 @@ public class MainActivity extends BridgeActivity {
             "var s=document.getElementById('mezhdu-insets');" +
             "if(!s){s=document.createElement('style');s.id='mezhdu-insets';" +
             "(document.head||root).appendChild(s);}" +
-            "s.textContent=':root{--safe-top:" + insetTop + "px;--safe-right:" + insetRight +
-            "px;--safe-bottom:" + navBottom + "px;--safe-left:" + insetLeft + "px;--ime-bottom:" +
-            imeBottom + "px;}';})()";
+            "s.textContent=':root{--safe-top:" + insetTop + "px!important;--safe-right:" + insetRight +
+            "px!important;--safe-bottom:" + navBottom + "px!important;--safe-left:" + insetLeft +
+            "px!important;--ime-bottom:" + imeBottom + "px!important;}';" +
+            "if(s.parentNode)s.parentNode.appendChild(s);})()";
         view.evaluateJavascript(js, null);
     }
 
@@ -270,22 +273,6 @@ public class MainActivity extends BridgeActivity {
         } catch (IOException e) {
             return "";
         }
-    }
-
-    private void createChannels() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
-        NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(channel("chat", "Сообщения", NotificationManager.IMPORTANCE_HIGH, true));
-        nm.createNotificationChannel(channel("call", "Звонки", NotificationManager.IMPORTANCE_HIGH, true));
-        nm.createNotificationChannel(channel("heart", "Сердечки", NotificationManager.IMPORTANCE_DEFAULT, true));
-        nm.createNotificationChannel(channel("cinema", "Кино", NotificationManager.IMPORTANCE_DEFAULT, false));
-        nm.createNotificationChannel(channel(StayService.CHANNEL, "Связь", NotificationManager.IMPORTANCE_MIN, false));
-    }
-
-    private NotificationChannel channel(String id, String name, int importance, boolean vibrate) {
-        NotificationChannel channel = new NotificationChannel(id, name, importance);
-        channel.enableVibration(vibrate);
-        return channel;
     }
 
     private boolean pipAvailable() {
@@ -446,30 +433,8 @@ public class MainActivity extends BridgeActivity {
 
     private void showNotice(String title, String body, String tag, String url, String vibrate) {
         if (!notifyEnabled || !notificationsGranted()) return;
-        String channel = "chat";
-        if ("call".equals(tag)) channel = "call";
-        else if ("heart".equals(tag)) channel = "heart";
-        else if ("cinema".equals(tag)) channel = "cinema";
-        Intent open = new Intent(this, MainActivity.class);
-        open.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-        open.putExtra("go", url);
-        PendingIntent tap = PendingIntent.getActivity(
-            this,
-            tag.hashCode(),
-            open,
-            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-        );
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(this, channel)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentIntent(tap)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH);
-        long[] pattern = parsePattern(vibrate);
-        if (pattern != null) builder.setVibrate(pattern);
-        getSystemService(NotificationManager.class).notify(tag, tag.hashCode(), builder.build());
-        if (pattern != null) doVibrate(vibrate);
+        Notices.show(this, title, body, tag, url, parsePattern(vibrate));
+        if (parsePattern(vibrate) != null) doVibrate(vibrate);
     }
 
     private DownloadListener downloadListener() {
@@ -638,7 +603,10 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void setLoggedIn(boolean on) {
             loggedIn = on;
-            if (!on) runOnUiThread(MainActivity.this::stopStay);
+            runOnUiThread(() -> {
+                if (on) startStay();
+                else stopStay();
+            });
         }
 
         @JavascriptInterface
@@ -780,13 +748,20 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
-        stopStay();
+        inForeground = true;
+        Notices.cancel(this, "chat");
+        Notices.cancel(this, "heart");
+        Notices.cancel(this, "cinema");
+        Notices.cancel(this, "call");
+        if (loggedIn) startStay();
         keepWebAlive();
+        if (getBridge() != null) pushInsets(getBridge().getWebView());
         if (screenOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     @Override
     public void onPause() {
+        inForeground = false;
         CookieManager.getInstance().flush();
         super.onPause();
         if (loggedIn || callActive || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInPictureInPictureMode())) {

@@ -5,8 +5,7 @@
   }
 
   var css = [
-    ':root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);--ime-bottom:0px;}',
-    '.shell{padding-left:var(--safe-left);padding-right:var(--safe-right);}',
+    '.shell{padding-left:var(--safe-left,0px);padding-right:var(--safe-right,0px);}',
     '.composer{padding-bottom:max(8px,var(--safe-bottom))!important;}',
     '.tabs{padding-left:max(6px,var(--safe-left));padding-right:max(6px,var(--safe-right));padding-bottom:max(8px,var(--safe-bottom));}',
     '.call{padding-left:calc(16px + var(--safe-left));padding-right:calc(16px + var(--safe-right));padding-bottom:calc(24px + var(--safe-bottom));}',

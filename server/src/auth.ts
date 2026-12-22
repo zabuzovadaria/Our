@@ -74,7 +74,12 @@ export async function sessionFromToken(token: string | undefined): Promise<Sessi
 }
 
 export function tokenOf(req: FastifyRequest): string | undefined {
-  return req.cookies[COOKIE];
+  const cookie = req.cookies[COOKIE];
+  if (cookie) return cookie;
+  const header = req.headers.authorization;
+  if (typeof header === 'string' && header.startsWith('Bearer ')) return header.slice(7).trim();
+  const session = req.headers['x-session'];
+  return typeof session === 'string' && session ? session : undefined;
 }
 
 export async function requireAuth(req: FastifyRequest): Promise<void> {
@@ -85,6 +90,8 @@ export async function requireAuth(req: FastifyRequest): Promise<void> {
 
 /** Запрос пришёл с нашей же страницы, а не с чужого сайта. */
 export function originAllowed(req: FastifyRequest): boolean {
+  // Нативное Android-приложение не страница сайта: у OkHttp нет Origin, зато есть свой клиентский заголовок.
+  if (req.headers['x-our-client'] === 'android') return true;
   const origin = req.headers.origin;
   if (!origin) return !config.production;
   if (config.publicOrigin) return origin === config.publicOrigin;

@@ -25,7 +25,7 @@ import {
 import { errorText, setApp, toast, useApp } from '../../state/store.ts';
 import { canSetVolume, openCallPip } from '../CallUi.tsx';
 import { HeartButton } from '../HeartButton.tsx';
-import { Confirm, Dialog, TopBar } from '../common.tsx';
+import { Avatar, Confirm, Dialog, TopBar } from '../common.tsx';
 import {
   IconChat,
   IconFilm,
@@ -199,35 +199,44 @@ function InviteCard({ room, rejoin }: { room: Room; rejoin: boolean }) {
   const [busy, setBusy] = useState(false);
   return (
     <div className="scroll">
-      <div className="cinema-empty">
-        <div className="cinema-badge">
-          <IconFilm size={44} />
+      <div className="cinema-invite">
+        <div className="cinema-invite-hero">
+          {rejoin ? (
+            <div className="cinema-badge">
+              <IconFilm size={40} />
+            </div>
+          ) : (
+            <Avatar user={partner} size={88} />
+          )}
+          <p className="cinema-invite-kicker">{rejoin ? 'Комната открыта' : 'Приглашение в кино'}</p>
+          <h2>{rejoin ? 'Просмотр уже идёт' : `${partner?.name ?? 'Партнёр'} зовёт смотреть`}</h2>
+          <p className="cinema-invite-film">{roomTitle(room)}</p>
         </div>
-        <h2>{rejoin ? 'Просмотр идёт' : `${partner?.name ?? 'Партнёр'} зовёт смотреть`}</h2>
-        <p className="cinema-what">{roomTitle(room)}</p>
-        <button
-          type="button"
-          className="btn primary block"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            await acceptInvite();
-            setBusy(false);
-          }}
-        >
-          {rejoin ? 'Вернуться к просмотру' : 'Смотреть'}
-        </button>
-        {rejoin ? (
-          room.host === me && (
-            <button type="button" className="btn ghost block" onClick={() => leaveCinema(true)}>
-              Закрыть кино
-            </button>
-          )
-        ) : (
-          <button type="button" className="btn ghost block" onClick={declineInvite}>
-            Не сейчас
+        <div className="cinema-invite-actions">
+          <button
+            type="button"
+            className="btn primary block"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              await acceptInvite();
+              setBusy(false);
+            }}
+          >
+            {rejoin ? 'Вернуться к просмотру' : 'Смотреть вместе'}
           </button>
-        )}
+          {rejoin ? (
+            room.host === me && (
+              <button type="button" className="btn ghost block" onClick={() => leaveCinema(true)}>
+                Закрыть кино
+              </button>
+            )
+          ) : (
+            <button type="button" className="btn ghost block" onClick={declineInvite}>
+              Не сейчас
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -601,17 +610,19 @@ export function CinemaInviteBanner() {
   if (!invite || tab === 'cinema') return null;
   return (
     <div className="cinema-banner" role="alert">
-      <IconFilm />
-      <div>
+      <Avatar user={partner} size={44} />
+      <div className="cinema-banner-text">
         <b>{partner?.name ?? 'Партнёр'} зовёт смотреть</b>
-        <span className="muted small">{roomTitle(invite)}</span>
+        <span>{roomTitle(invite)}</span>
       </div>
-      <button type="button" className="btn primary" onClick={() => void acceptInvite()}>
-        Смотреть
-      </button>
-      <button type="button" className="btn ghost" onClick={declineInvite}>
-        Не сейчас
-      </button>
+      <div className="cinema-banner-actions">
+        <button type="button" className="btn ghost" onClick={declineInvite}>
+          Не сейчас
+        </button>
+        <button type="button" className="btn primary" onClick={() => void acceptInvite()}>
+          Смотреть
+        </button>
+      </div>
     </div>
   );
 }

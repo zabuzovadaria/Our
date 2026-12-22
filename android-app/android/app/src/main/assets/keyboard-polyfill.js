@@ -9,7 +9,7 @@
 
   /* Не трогаем html.keyboard и visualViewport — иначе уезжает весь экран. */
   var css = [
-    'html.android-apk .composer{padding-bottom:8px!important;}',
+    'html.android-apk.mezhdu-keyboard .composer,html.android-apk.mezhdu-keyboard .tabs{padding-bottom:8px!important;}',
   ].join('');
 
   function style() {

@@ -57,3 +57,31 @@ html.android-apk .screen.chat .list-scroll {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
+
+html.android-apk .shell {
+  padding-left: var(--safe-left, 0px);
+  padding-right: var(--safe-right, 0px);
+}
+
+html.android-apk .topbar,
+html.android-apk .chat-head {
+  padding-top: var(--safe-top, 0px);
+  min-height: calc(56px + var(--safe-top, 0px));
+}
+
+html.android-apk .tabs {
+  padding-bottom: max(8px, var(--safe-bottom, 0px));
+}
+
+html.android-apk .composer {
+  padding-bottom: max(8px, var(--safe-bottom, 0px));
+}
+
+html.android-apk.mezhdu-keyboard .tabs,
+html.android-apk.mezhdu-keyboard .composer {
+  padding-bottom: 8px;
+}
+
+html.android-apk .cinema-banner {
+  margin: 8px 10px 0;
+}

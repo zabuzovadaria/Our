@@ -118,7 +118,7 @@ export function registerAccountRoutes(app: FastifyInstance): void {
         return createDevice(q, userId, req.body.publicKey, label(req));
       });
       setSessionCookie(reply, device.token);
-      return { invite: { code, expiresAt } };
+      return { invite: { code, expiresAt }, token: device.token };
     },
   );
 
@@ -182,7 +182,7 @@ export function registerAccountRoutes(app: FastifyInstance): void {
       const partner = await partnerOf(pair.id, userId);
       const me = await publicUser(userId);
       if (partner && me) hub.sendToUser(partner, { t: 'pair:joined', partner: me });
-      return { ok: true };
+      return { ok: true, token: device.token };
     },
   );
 
@@ -274,7 +274,7 @@ export function registerAccountRoutes(app: FastifyInstance): void {
       }
       const device = await createDevice(ctx.db, req.body.userId, req.body.publicKey, label(req));
       setSessionCookie(reply, device.token);
-      return { ok: true };
+      return { ok: true, token: device.token };
     },
   );
 
