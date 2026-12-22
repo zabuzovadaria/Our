@@ -1,4 +1,4 @@
-import { ApiError } from './api.ts';
+import { ApiError, api } from './api.ts';
 
 export type Progress = (frac: number) => void;
 
@@ -83,4 +83,15 @@ export async function uploadCinemaFilm(file: File, onProgress?: Progress): Promi
 
 export function cinemaFilmStreamUrl(filmId: string): string {
   return `/api/cinema/films/${filmId}/stream`;
+}
+
+/** Ссылка с подписью: в WebView <video> не всегда шлёт cookies на Range-запросы. */
+export async function cinemaFilmPlaySrc(filmId: string): Promise<string> {
+  const { src } = await api<{ src: string }>('GET', `/api/cinema/films/${filmId}/play`);
+  return src;
+}
+
+/** Удаляет файл фильма с сервера (только для вашей пары). */
+export async function deleteCinemaFilm(filmId: string): Promise<void> {
+  await api('DELETE', `/api/cinema/films/${filmId}`);
 }

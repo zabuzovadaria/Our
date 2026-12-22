@@ -102,6 +102,135 @@
   background: #000;
 }
 
+.player-file,
+.player-file .player-hosted {
+  flex: 1;
+  min-height: 42dvh;
+  max-height: none;
+  aspect-ratio: unset;
+  width: 100%;
+}
+
+.player-file .player-video {
+  object-fit: cover;
+}
+
+.player-hosted {
+  position: absolute;
+  inset: 0;
+}
+
+.player-video-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.player-osd {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  padding: 8px 10px 10px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.82));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.player-osd.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.player-seek {
+  width: 100%;
+  height: 28px;
+  margin: 0 0 4px;
+  accent-color: var(--accent);
+}
+
+.player-osd-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.player-osd-btn {
+  min-width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-weight: 600;
+  font-size: 13px;
+  display: grid;
+  place-items: center;
+}
+
+.player-osd-btn.main {
+  min-width: 52px;
+  height: 52px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1a0d10;
+}
+
+.player-osd-btn:disabled {
+  opacity: 0.35;
+}
+
+.player-osd-time {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.player-hint-float {
+  bottom: 72px;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.screen.cinema.watch-file {
+  min-height: 0;
+}
+
+/* Свой фильм: одна прокрутка — видео сверху, настройки ниже (важно для планшета в альбомной). */
+.screen.cinema.watch-file .cinema-watch-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.screen.cinema.watch-file .player-file {
+  flex: none;
+  min-height: 0;
+  max-height: none;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+@media (orientation: landscape) and (min-width: 600px) {
+  .screen.cinema.watch-file .player-file {
+    width: min(100%, calc((100dvh - 160px) * 16 / 9));
+    max-height: calc(100dvh - 160px);
+    margin-inline: auto;
+  }
+}
+
 .player-error,
 .player-hint {
   position: absolute;
@@ -421,7 +550,8 @@
 }
 
 .screen.cinema.film-full .topbar,
-.screen.cinema.film-full .scroll {
+.screen.cinema.film-full .scroll,
+.screen.cinema.film-full .cinema-watch-scroll {
   display: none;
 }
 
@@ -435,6 +565,15 @@
 .screen.cinema.film-full .cinema-bar {
   background: rgba(0, 0, 0, 0.72);
   border: 0;
+}
+
+.screen.cinema.film-full.watch-file .player-file {
+  flex: 1;
+  min-height: 0;
+}
+
+.screen.cinema.film-full .player-osd {
+  padding-bottom: max(10px, var(--safe-bottom));
 }
 
 html.cinema-full .tabs {

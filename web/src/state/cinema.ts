@@ -235,7 +235,11 @@ export async function handleCinemaEvent(ev: ServerEvent): Promise<void> {
       case 'cinema:invite': {
         const room = await open<Room>(ev.room.blob);
         // Ссылку вставили с другого моего телефона: комната есть, но плеер здесь не открываем.
-        if (ev.room.setBy === me) set({ ...empty, room, filmVolume: get().filmVolume });
+        if (ev.room.setBy === me) {
+          const cur = get();
+          set({ ...empty, room, joined: cur.joined, filmVolume: cur.filmVolume });
+          return;
+        }
         else {
           set({ ...empty, room, invite: room, partnerIn: true, filmVolume: get().filmVolume });
           notifyCinema(app().partner?.name ?? 'Партнёр');

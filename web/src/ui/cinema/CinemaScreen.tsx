@@ -1,5 +1,6 @@
 // Вкладка «Кино»: ссылка, приглашение, плеер и разговор рядом.
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { deleteCinemaFilm } from '../../lib/cinema-film.ts';
 import { shortUrl } from '../../lib/links.ts';
 import { socket } from '../../lib/socket.ts';
 import { hangup, setVoiceVolume, startCall, toggleCam, toggleMic, useCall } from '../../state/call.ts';
@@ -19,7 +20,7 @@ import {
   startCountdown,
   useCinema,
 } from '../../state/cinema.ts';
-import { setApp, useApp } from '../../state/store.ts';
+import { errorText, setApp, toast, useApp } from '../../state/store.ts';
 import { canSetVolume, openCallPip } from '../CallUi.tsx';
 import { HeartButton } from '../HeartButton.tsx';
 import { Confirm, Dialog, TopBar } from '../common.tsx';
@@ -39,6 +40,7 @@ import {
   IconSync,
   IconVideo,
   IconVideoOff,
+  IconTrash,
   IconVolume,
 } from '../icons.tsx';
 import { jumpFilm, toggleFilm } from './controls.ts';
@@ -344,6 +346,8 @@ function Watching({ room }: { room: Room }) {
   const stalled = useCinema((s) => s.stalled);
   const [another, setAnother] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [confirmDeleteFilm, setConfirmDeleteFilm] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [vkManual, setVkManual] = useState(false);
   const isHost = room.host === me?.id;
   const vk = room.link.source === 'vk';
@@ -352,24 +356,22 @@ function Watching({ room }: { room: Room }) {
   useEffect(() => setAnother(false), [room.url]);
   useEffect(() => setVkManual(false), [room.url]);
 
-  return (
-    <>
-      <div className="player">
-        {room.link.source === 'youtube' ? (
-          <YouTubePlayer link={room.link} />
-        ) : room.link.source === 'vk' ? (
-          <VkPlayer link={room.link} onManual={setVkManual} />
-        ) : (
-          <HostedPlayer link={room.link} />
-        )}
-        {countdownAt && vkManual && <Countdown at={countdownAt} isHost={isHost} />}
-        {stalled && <div className="player-stall">Связь прервалась. Фильм на паузе</div>}
-      </div>
+  const player = (
+    <div className={`player ${file ? 'player-file' : ''}`}>
+      {room.link.source === 'youtube' ? (
+        <YouTubePlayer link={room.link} />
+      ) : room.link.source === 'vk' ? (
+        <VkPlayer link={room.link} onManual={setVkManual} />
+      ) : (
+        <HostedPlayer link={room.link} />
+      )}
+      {countdownAt && vkManual && <Countdown at={countdownAt} isHost={isHost} />}
+      {stalled && <div className="player-stall">Связь прервалась. Фильм на паузе</div>}
+    </div>
+  );
 
-      {!(vk && vkManual) && <FilmBar status={room.status} stalled={stalled} />}
-
-      <div className="scroll">
-        <div className="cinema-info">
+  const details = (
+    <div className="cinema-info">
           <div className="cinema-title">
             <b>{roomTitle(room)}</b>
             <span className="muted small">
@@ -388,12 +390,15 @@ function Watching({ room }: { room: Room }) {
                 ссылку. Этот ролик можно смотреть по счёту: на «ноль» оба нажимают play. Паузу тоже ставьте вместе.
               </p>
             </div>
+          ) : file ? (
+            <div className="cinema-card">
+              <p className="muted small">Управление на видео: касание — пауза, ползунок — перемотка. Изменения сразу у обоих.</p>
+            </div>
           ) : (
             <div className="cinema-card">
               <p className="muted small">
-                {file
-                  ? 'Кнопки под видео и касание экрана: пауза и перемотка сразу у обоих. При обрыве связи фильм встаёт на паузе.'
-                  : 'Нажмите на видео или на кнопку под ним: пауза сразу встанет у обоих. Если у кого-то пропадает связь, фильм встаёт на паузу у обоих. Другие ролики ВК на плеере не открываются.'}
+                Нажмите на видео или на кнопку под ним: пауза сразу встанет у обоих. Если у кого-то пропадает связь, фильм
+                встаёт на паузу у обоих. Другие ролики ВК на плеере не открываются.
               </p>
             </div>
           )}
@@ -405,8 +410,9 @@ function Watching({ room }: { room: Room }) {
                 Громкость фильма — на плеере ВК
               </p>
             ) : (
-              <Slider label="Фильм" value={filmVolume} onChange={setFilmVolume} />
+              !file && <Slider label="Фильм" value={filmVolume} onChange={setFilmVolume} />
             )}
+            {file && <Slider label="Громкость" value={filmVolume} onChange={setFilmVolume} />}
             {talking && canSetVolume && (
               <Slider label="Голос" value={Math.round(voiceVolume * 100)} onChange={(v) => setVoiceVolume(v / 100)} />
             )}
@@ -434,11 +440,32 @@ function Watching({ room }: { room: Room }) {
               {cinemaLinksEnabled ? 'Другое видео' : 'Другой фильм'}
             </button>
           )}
+          {file && (
+            <button type="button" className="btn danger block" disabled={deleteBusy} onClick={() => setConfirmDeleteFilm(true)}>
+              <IconTrash size={20} />
+              Удалить фильм с сервера
+            </button>
+          )}
           <button type="button" className="btn danger block" onClick={() => (isHost ? setConfirm(true) : leaveCinema(false))}>
             {isHost ? 'Закрыть кино' : 'Выйти из кино'}
           </button>
         </div>
-      </div>
+  );
+
+  return (
+    <>
+      {file ? (
+        <div className="cinema-watch-scroll scroll">
+          {player}
+          {details}
+        </div>
+      ) : (
+        <>
+          {player}
+          {!(vk && vkManual) && <FilmBar status={room.status} stalled={stalled} />}
+          <div className="scroll">{details}</div>
+        </>
+      )}
 
       <CallPanel />
 
@@ -473,6 +500,27 @@ function Watching({ room }: { room: Room }) {
           onConfirm={() => leaveCinema(true)}
         />
       )}
+      {confirmDeleteFilm && file && room.link.source === 'file' && (
+        <Confirm
+          title="Удалить фильм?"
+          text="Файл сотрётся с сервера безвозвратно. Потом можно загрузить другой. Кино закроется у обоих."
+          action="Удалить"
+          onClose={() => setConfirmDeleteFilm(false)}
+          onConfirm={async () => {
+            if (room.link.source !== 'file') return;
+            setDeleteBusy(true);
+            try {
+              await deleteCinemaFilm(room.link.filmId);
+              setConfirmDeleteFilm(false);
+              leaveCinema(true);
+              toast('Фильм удалён. Можно загрузить новый');
+            } catch (e) {
+              toast(errorText(e, 'Не удалось удалить'));
+            }
+            setDeleteBusy(false);
+          }}
+        />
+      )}
     </>
   );
 }
@@ -481,6 +529,7 @@ export function CinemaScreen() {
   const room = useCinema((s) => s.room);
   const joined = useCinema((s) => s.joined);
   const invite = useCinema((s) => s.invite);
+  const watchFile = joined && room?.link.source === 'file';
   const full = useSyncExternalStore(subscribeCinemaFull, cinemaFull, cinemaFull);
 
   useEffect(() => watchCinemaFullscreen(), []);
@@ -489,7 +538,7 @@ export function CinemaScreen() {
   }, [joined]);
 
   return (
-    <div className={`screen cinema ${full ? 'film-full' : ''}`}>
+    <div className={`screen cinema ${full ? 'film-full' : ''} ${watchFile ? 'watch-file' : ''}`}>
       <TopBar title="Кино" />
       {room && joined ? (
         <Watching room={room} />

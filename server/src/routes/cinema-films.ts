@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { requireAuth } from '../auth.ts';
+import { pairIdForFilmStream, signCinemaStreamToken } from '../cinema-stream-token.ts';
 import { config, limits } from '../config.ts';
 import { ctx } from '../ctx.ts';
 import { allow } from '../ratelimit.ts';
@@ -142,15 +143,34 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
     },
   );
 
-  app.get<{ Params: { id: string } }>('/api/cinema/films/:id/stream', auth, async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/cinema/films/:id/play', auth, async (req) => {
     const id = req.params.id;
     if (!isUuid(id)) throw new HttpError(404, 'film_gone', 'Фильм не найден');
+    const rows = await ctx.db.query<{ pair_id: string; ready: boolean }>(
+      'select pair_id, ready from cinema_films where id = $1',
+      [id],
+    );
+    const row = rows[0];
+    if (!row || row.pair_id !== req.session.pairId || !row.ready) {
+      throw new HttpError(404, 'film_gone', 'Фильм не найден');
+    }
+    const t = signCinemaStreamToken(id, req.session.pairId);
+    return { src: `/api/cinema/films/${id}/stream?t=${encodeURIComponent(t)}` };
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { t?: string } }>(
+    '/api/cinema/films/:id/stream',
+    async (req, reply) => {
+    const id = req.params.id;
+    if (!isUuid(id)) throw new HttpError(404, 'film_gone', 'Фильм не найден');
+    const pairId = await pairIdForFilmStream(req, id);
+    if (!pairId) throw new HttpError(401, 'auth', 'Нужен вход');
     const rows = await ctx.db.query<{ pair_id: string; mime: string; size: number; ready: boolean }>(
       'select pair_id, mime, size, ready from cinema_films where id = $1',
       [id],
     );
     const row = rows[0];
-    if (!row || row.pair_id !== req.session.pairId || !row.ready) {
+    if (!row || row.pair_id !== pairId || !row.ready) {
       throw new HttpError(404, 'film_gone', 'Фильм не найден');
     }
     const file = cinemaFilmPath(id);
@@ -172,6 +192,19 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
     reply.header('Content-Length', len);
     reply.header('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
     return reply.send(createReadStream(file, { start: range.start, end: range.end }));
+  },
+  );
+
+  app.delete<{ Params: { id: string } }>('/api/cinema/films/:id', auth, async (req) => {
+    const id = req.params.id;
+    if (!isUuid(id)) throw new HttpError(404, 'film_gone', 'Фильм не найден');
+    const rows = await ctx.db.query<{ id: string }>(
+      'delete from cinema_films where id = $1 and pair_id = $2 returning id',
+      [id, req.session.pairId],
+    );
+    if (!rows.length) throw new HttpError(404, 'film_gone', 'Фильм не найден');
+    await removeCinemaFilmFiles([id]);
+    return { ok: true };
   });
 
   app.get<{ Params: { id: string } }>('/api/cinema/films/:id/meta', auth, async (req) => {

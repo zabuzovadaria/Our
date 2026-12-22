@@ -27,7 +27,7 @@ async function send(method: string, path: string, init: RequestInit): Promise<Re
 }
 
 export async function api<T = unknown>(
-  method: 'GET' | 'POST' | 'PATCH',
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   path: string,
   body?: unknown,
   headers: Record<string, string> = {},

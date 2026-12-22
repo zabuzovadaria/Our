@@ -72,6 +72,7 @@ public class MainActivity extends BridgeActivity {
     private String nativePolyfill = "";
     private String tabletPolyfill = "";
     private String cinemaPolyfill = "";
+    private String keyboardPolyfill = "";
     private int insetTop = 0;
     private int insetRight = 0;
     private int insetBottom = 0;
@@ -86,6 +87,7 @@ public class MainActivity extends BridgeActivity {
         nativePolyfill = readAsset("native-polyfill.js");
         tabletPolyfill = readAsset("tablet-polyfill.js");
         cinemaPolyfill = readAsset("cinema-polyfill.js");
+        keyboardPolyfill = readAsset("keyboard-polyfill.js");
         enableEdgeToEdge();
         notifyEnabled = getSharedPreferences("our", MODE_PRIVATE).getBoolean("notify", true);
         createChannels();
@@ -154,12 +156,20 @@ public class MainActivity extends BridgeActivity {
         );
 
         askNotifications();
-        webView.reload();
     }
 
     private void injectAtStart(WebView webView) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
-        String script = nativePolyfill + "\n" + pipPolyfill + "\n" + tabletPolyfill + "\n" + cinemaPolyfill;
+        String script =
+            nativePolyfill
+                + "\n"
+                + pipPolyfill
+                + "\n"
+                + tabletPolyfill
+                + "\n"
+                + cinemaPolyfill
+                + "\n"
+                + keyboardPolyfill;
         if (script.trim().isEmpty()) return;
         WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton("https://24mezhdunami.ru"));
     }
@@ -169,6 +179,8 @@ public class MainActivity extends BridgeActivity {
         if (!pipPolyfill.isEmpty()) view.evaluateJavascript(pipPolyfill, null);
         if (!tabletPolyfill.isEmpty()) view.evaluateJavascript(tabletPolyfill, null);
         if (!cinemaPolyfill.isEmpty()) view.evaluateJavascript(cinemaPolyfill, null);
+        if (!keyboardPolyfill.isEmpty()) view.evaluateJavascript(keyboardPolyfill, null);
+        view.evaluateJavascript("window.__mezhduNativeInstall&&window.__mezhduNativeInstall()", null);
         pushInsets(view);
     }
 
@@ -351,7 +363,7 @@ public class MainActivity extends BridgeActivity {
             ArrayList<Long> parts = new ArrayList<>();
             if (raw.trim().startsWith("[")) {
                 JSONArray arr = new JSONArray(raw);
-                for (int i = 0; i < arr.length(); i++) parts.add(Math.max(0, arr.getLong(i)));
+                for (int i = 0; i < arr.length(); i++) parts.add(Math.max(0, (long) arr.getDouble(i)));
             } else {
                 parts.add(Math.max(0, Long.parseLong(raw.trim())));
             }

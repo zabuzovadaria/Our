@@ -9,6 +9,7 @@ import './styles/settings.css';
 import './styles/attach.css';
 import './styles/wallpapers.css';
 import './styles/motion.css';
+import { isNativeApp } from './lib/native.ts';
 import { syncPush } from './lib/push.ts';
 import { bindViewport } from './lib/viewport.ts';
 import { loadWallpaper } from './lib/wallpapers.ts';
@@ -42,6 +43,8 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   let reloaded = false;
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    // В APK перезагрузка сбрасывает вход и выглядит как «само перезапускается».
+    if (isNativeApp()) return;
     if (!hadController || reloaded || document.visibilityState === 'visible') return;
     reloaded = true;
     location.reload();

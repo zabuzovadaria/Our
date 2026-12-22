@@ -23,4 +23,5 @@ export const nativeApp = (): NativeApp | null => {
   return bridge ?? null;
 };
 
-export const isNativeApp = (): boolean => !!nativeApp();
+export const isNativeApp = (): boolean =>
+  !!nativeApp() || !!(window as Window & { __MEZHDU_ANDROID?: boolean }).__MEZHDU_ANDROID;

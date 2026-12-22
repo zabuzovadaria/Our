@@ -36,10 +36,16 @@ export function heartSound(): void {
 }
 
 export function vibrate(pattern: number | number[]): void {
+  const shim = (window as Window & { __mezhduVibrate?: (p: number | number[]) => boolean }).__mezhduVibrate;
+  if (shim?.(pattern)) return;
   const native = nativeApp();
   if (native?.vibrate) {
-    native.vibrate(JSON.stringify(pattern));
-    return;
+    try {
+      native.vibrate(JSON.stringify(pattern));
+      return;
+    } catch {
+      // упадём на navigator
+    }
   }
   if (canVibrate()) navigator.vibrate(pattern);
 }

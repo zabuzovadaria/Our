@@ -8,8 +8,6 @@
     ':root{--safe-top:env(safe-area-inset-top,0px);--safe-right:env(safe-area-inset-right,0px);--safe-bottom:env(safe-area-inset-bottom,0px);--safe-left:env(safe-area-inset-left,0px);--ime-bottom:0px;}',
     '.shell{padding-left:var(--safe-left);padding-right:var(--safe-right);}',
     '.composer{padding-bottom:max(8px,var(--safe-bottom))!important;}',
-    'html.mezhdu-keyboard .composer{padding-bottom:max(8px,var(--ime-bottom))!important;}',
-    'html.keyboard .composer{padding-bottom:max(8px,var(--ime-bottom,var(--safe-bottom)))!important;}',
     '.tabs{padding-left:max(6px,var(--safe-left));padding-right:max(6px,var(--safe-right));padding-bottom:max(8px,var(--safe-bottom));}',
     '.call{padding-left:calc(16px + var(--safe-left));padding-right:calc(16px + var(--safe-right));padding-bottom:calc(24px + var(--safe-bottom));}',
     '.call-self{right:calc(14px + var(--safe-right));}',
@@ -25,7 +23,7 @@
     '.mini-call canvas.mezhdu-mirror{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;}',
     '.mini-call canvas.mezhdu-mirror.mini-self{inset:8px 8px auto auto;width:40px;height:54px;border-radius:10px;border:2px solid rgba(255,255,255,.8);box-shadow:0 2px 10px rgba(0,0,0,.45);}',
     '.mini-call video.mezhdu-hidden,.call video.mezhdu-hidden{opacity:.01!important;pointer-events:none!important;}',
-    'html.android-cinema-full .tabs,html.android-cinema-full .topbar,html.android-cinema-full .screen.cinema .scroll,html.android-cinema-full .cinema-info,html.android-cinema-full .film-bar{display:none!important;}',
+    'html.android-cinema-full .tabs,html.android-cinema-full .topbar,html.android-cinema-full .screen.cinema .scroll,html.android-cinema-full .screen.cinema .cinema-watch-scroll,html.android-cinema-full .cinema-info,html.android-cinema-full .film-bar{display:none!important;}',
     'html.android-cinema-full .screen.cinema{position:fixed;inset:0;z-index:50;background:#000;display:flex;flex-direction:column;padding-top:var(--safe-top);padding-bottom:var(--safe-bottom);}',
     'html.android-cinema-full .player{flex:1;max-height:none;aspect-ratio:auto;width:100%;min-height:0;}',
     'html.android-cinema-full .mini-call{z-index:95!important;}',
@@ -176,7 +174,7 @@
     var hasFull =
       cinema.querySelector('[aria-label="Полный экран"],[aria-label="Выйти из полного экрана"]');
     var bar = cinema.querySelector('.mezhdu-film-bar');
-    if (hasFull) {
+    if (hasFull || cinema.querySelector('.player-osd')) {
       if (bar) bar.remove();
       return;
     }

@@ -14,6 +14,8 @@ export const isStandalone = (): boolean =>
 /** Вибрация есть у сайта на Android и у оболочки приложения. На iPhone её нет. */
 export const canVibrate = (): boolean => {
   if (nativeApp()?.vibrate) return true;
+  if ((window as Window & { __MEZHDU_ANDROID?: boolean }).__MEZHDU_ANDROID) return true;
+  if ((window as Window & { __mezhduVibrate?: (p: number | number[]) => boolean }).__mezhduVibrate) return true;
   return isAndroid && typeof navigator.vibrate === 'function';
 };
 
