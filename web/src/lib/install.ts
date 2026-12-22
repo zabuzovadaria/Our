@@ -1,5 +1,6 @@
 // Установка на экран телефона. Android даёт свою кнопку, на iPhone это делает человек через «Поделиться».
 import { useSyncExternalStore } from 'react';
+import { isNativeApp } from './native.ts';
 import { isIOS, isStandalone } from './platform.ts';
 
 interface InstallPromptEvent extends Event {
@@ -33,7 +34,7 @@ export type InstallState =
   | 'manual';
 
 function current(): InstallState {
-  if (installed || isStandalone()) return 'installed';
+  if (isNativeApp() || installed || isStandalone()) return 'installed';
   if (deferred) return 'prompt';
   return isIOS ? 'ios' : 'manual';
 }

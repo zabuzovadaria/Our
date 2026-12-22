@@ -12,6 +12,7 @@ import {
 } from '../auth.ts';
 import * as calls from '../calls.ts';
 import * as cinema from '../cinema.ts';
+import { removeCinemaFilmFiles } from './cinema-films.ts';
 import { config, limits } from '../config.ts';
 import { ctx } from '../ctx.ts';
 import * as hub from '../hub.ts';
@@ -235,8 +236,10 @@ export function registerAccountRoutes(app: FastifyInstance): void {
     await calls.endForPair(pairId);
     cinema.closeForPair(pairId);
     const media = await ctx.db.query<{ id: string }>('select id from media where pair_id = $1', [pairId]);
+    const films = await ctx.db.query<{ id: string }>('select id from cinema_films where pair_id = $1', [pairId]);
     await ctx.db.query('delete from pairs where id = $1', [pairId]);
     await removeMediaFiles(media.map((m) => m.id));
+    await removeCinemaFilmFiles(films.map((f) => f.id));
     forgetPair(pairId);
     for (const id of users) hub.kick(id, { t: 'pair:dissolved' });
     clearSessionCookie(reply);

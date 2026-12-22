@@ -9,6 +9,7 @@ import { ctx } from './ctx.ts';
 import { openDb } from './db.ts';
 import { initPush } from './push.ts';
 import { registerAccountRoutes } from './routes/account.ts';
+import { registerCinemaFilmRoutes } from './routes/cinema-films.ts';
 import { registerContentRoutes } from './routes/content.ts';
 import { HttpError } from './util.ts';
 import { registerWs } from './ws.ts';
@@ -54,7 +55,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'no-referrer');
     reply.header('X-Frame-Options', 'DENY');
-    reply.header('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+    reply.header('Permissions-Policy', 'camera=(self), microphone=(self), picture-in-picture=(self), geolocation=()');
     reply.header('Content-Security-Policy', csp);
     if (config.production) reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 
@@ -86,6 +87,7 @@ export async function buildApp(): Promise<FastifyInstance> {
 
   registerAccountRoutes(app);
   registerContentRoutes(app);
+  registerCinemaFilmRoutes(app);
   registerWs(app);
 
   // Собранный сайт отдаёт тот же сервер. В разработке его раздаёт Vite.

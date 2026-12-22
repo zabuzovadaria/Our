@@ -1,6 +1,7 @@
 // Подписка телефона на уведомления.
 import { api } from './api.ts';
 import { fromB64Url, toB64Url } from './b64.ts';
+import { nativeApp } from './native.ts';
 import { isAndroid, isIOS, isStandalone, pushSupported } from './platform.ts';
 
 export type PushState =
@@ -22,6 +23,11 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
 }
 
 export async function pushState(): Promise<PushState> {
+  const native = nativeApp();
+  if (native?.notificationsOn) {
+    if (native.notificationsDenied?.()) return 'denied';
+    return native.notificationsOn() ? 'on' : 'off';
+  }
   if (isIOS && !isStandalone()) return 'need-install';
   if (!pushSupported()) return 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
@@ -45,6 +51,18 @@ async function register(sub: PushSubscription): Promise<void> {
 
 /** Спрашивает разрешение у телефона и подписывает его. Вызывать только по нажатию. */
 export async function enablePush(vapidPublicKey: string): Promise<PushState> {
+  const native = nativeApp();
+  if (native?.requestNotifications) {
+    native.setNotifyEnabled?.(true);
+    native.requestNotifications();
+    localStorage.removeItem(OFF_KEY);
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      if (native.notificationsOn?.()) return 'on';
+      if (native.notificationsDenied?.()) return 'denied';
+    }
+    return (await pushState()) ?? 'off';
+  }
   const before = await pushState();
   if (before === 'unsupported' || before === 'need-install' || before === 'denied') return before;
   const permission = await Notification.requestPermission();
@@ -63,6 +81,12 @@ export async function enablePush(vapidPublicKey: string): Promise<PushState> {
 }
 
 export async function disablePush(): Promise<void> {
+  const native = nativeApp();
+  if (native?.setNotifyEnabled) {
+    native.setNotifyEnabled(false);
+    localStorage.setItem(OFF_KEY, '1');
+    return;
+  }
   localStorage.setItem(OFF_KEY, '1');
   const reg = await registration();
   const sub = await reg?.pushManager.getSubscription().catch(() => null);
@@ -72,6 +96,7 @@ export async function disablePush(): Promise<void> {
 
 /** При запуске: подписка могла смениться, сервер должен знать актуальную. */
 export async function syncPush(): Promise<void> {
+  if (nativeApp()) return;
   if (!pushSupported() || Notification.permission !== 'granted' || localStorage.getItem(OFF_KEY)) return;
   const reg = await registration();
   const sub = await reg?.pushManager.getSubscription().catch(() => null);

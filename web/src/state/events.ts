@@ -1,6 +1,7 @@
 // Разводит события сервера по частям приложения и следит за сетью и видимостью экрана.
 import type { ServerEvent } from '../../../shared/types.ts';
 import { unlockAudio } from '../lib/feedback.ts';
+import { nativeApp } from '../lib/native.ts';
 import { socket } from '../lib/socket.ts';
 import { removeCustomWallpaper } from '../lib/wallpapers.ts';
 import { handleCallEvent, resetCall, reviveMedia, syncCallOnHello, useCall } from './call.ts';
@@ -131,9 +132,11 @@ export function initEvents(): void {
 
   setHeartHandler(receiveHeart);
   onEnter(() => {
+    nativeApp()?.setLoggedIn?.(true);
     if (app().partner) void loadChat();
   });
   onReset(() => {
+    nativeApp()?.setLoggedIn?.(false);
     resetChat();
     forgetDecrypted();
     void removeCustomWallpaper();
@@ -142,14 +145,19 @@ export function initEvents(): void {
     resetCinema();
   });
 
+  const backToApp = () => {
+    if (document.visibilityState !== 'visible') return;
+    socket.nudge();
+    acknowledge();
+    void reviveMedia();
+  };
   document.addEventListener('visibilitychange', () => {
     reportVisibility();
-    if (document.visibilityState === 'visible') {
-      socket.nudge();
-      acknowledge();
-      void reviveMedia();
-    }
+    backToApp();
   });
+  // Возврат из другого приложения или с экрана блокировки: телефон не всегда шлёт visibilitychange.
+  window.addEventListener('pageshow', backToApp);
+  window.addEventListener('focus', backToApp);
   window.addEventListener('online', () => socket.nudge());
   // Телефон сам сказал, что сети нет: не ждём, пока соединение заметит это.
   window.addEventListener('offline', () => socket.drop());
@@ -168,4 +176,5 @@ export function initEvents(): void {
     followLink(location.href);
     history.replaceState(null, '', location.pathname);
   }
+  (window as Window & { __followNativeGo?: (url: string) => void }).__followNativeGo = followLink;
 }

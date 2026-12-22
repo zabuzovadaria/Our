@@ -64,6 +64,22 @@
   margin-top: 1px;
 }
 
+.cinema-upload-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.cinema-upload-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 0.2s ease-out;
+}
+
 /* ——— Плеер ——— */
 
 .player {
@@ -75,12 +91,15 @@
   background: #000;
 }
 
-.player iframe {
+.player iframe,
+.player-video {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   border: 0;
+  object-fit: contain;
+  background: #000;
 }
 
 .player-error,
@@ -106,6 +125,51 @@
   bottom: 0;
   background: rgba(0, 0, 0, 0.75);
   pointer-events: none;
+}
+
+.film-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 10px 16px 2px;
+}
+
+.film-btn {
+  min-width: 52px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 22px;
+  background: var(--surface-2, rgba(255, 255, 255, 0.08));
+  color: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.film-btn.main {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 148px;
+  justify-content: center;
+  background: var(--accent, #e87892);
+  color: #1a0d10;
+}
+
+.film-btn:disabled {
+  opacity: 0.45;
+}
+
+/* Закрывает плеер: касание ставит паузу, чужой ролик ВК не открывается. */
+.player-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .player-stall {
@@ -345,4 +409,34 @@
   padding: 2px 4px 2px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--surface);
+}
+
+/* ——— Полный экран фильма: собеседник остаётся маленьким окном поверх ——— */
+
+.screen.cinema.film-full {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: #000;
+}
+
+.screen.cinema.film-full .topbar,
+.screen.cinema.film-full .scroll {
+  display: none;
+}
+
+.screen.cinema.film-full .player {
+  flex: 1;
+  max-height: none;
+  aspect-ratio: auto;
+}
+
+.screen.cinema.film-full .film-bar,
+.screen.cinema.film-full .cinema-bar {
+  background: rgba(0, 0, 0, 0.72);
+  border: 0;
+}
+
+html.cinema-full .tabs {
+  display: none;
 }

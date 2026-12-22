@@ -1,0 +1,86 @@
+import { ApiError } from './api.ts';
+
+export type Progress = (frac: number) => void;
+
+const CHUNK = 4 * 1024 * 1024;
+
+async function apiJson<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { 'X-Our': '1' };
+  const init: RequestInit = { method, credentials: 'same-origin', headers };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  let res: Response;
+  try {
+    res = await fetch(path, init);
+  } catch {
+    throw new ApiError(0, 'network', 'Нет сети');
+  }
+  if (!res.ok) {
+    const data = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
+    throw new ApiError(res.status, data?.error ?? 'server', data?.message ?? 'Что-то пошло не так');
+  }
+  return res.json() as Promise<T>;
+}
+
+function uploadChunk(id: string, start: number, end: number, total: number, blob: Blob): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PATCH', `/api/cinema/films/${id}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('X-Our', '1');
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.setRequestHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      let data: { error?: string; message?: string } | null = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        // не JSON
+      }
+      reject(new ApiError(xhr.status, data?.error ?? 'server', data?.message ?? 'Что-то пошло не так'));
+    };
+    xhr.onerror = () => reject(new ApiError(0, 'network', 'Нет сети'));
+    xhr.send(blob);
+  });
+}
+
+/** Загружает видео на сервер парами; возвращает id для комнаты кино. */
+export async function uploadCinemaFilm(file: File, onProgress?: Progress): Promise<string> {
+  const id = crypto.randomUUID();
+  const mime = file.type || 'application/octet-stream';
+  await apiJson('POST', '/api/cinema/films', {
+    id,
+    name: file.name,
+    size: file.size,
+    mime,
+  });
+  const total = file.size;
+  let offset = 0;
+  while (offset < total) {
+    const end = Math.min(total - 1, offset + CHUNK - 1);
+    const slice = file.slice(offset, end + 1);
+    let tries = 0;
+    for (;;) {
+      try {
+        await uploadChunk(id, offset, end, total, slice);
+        break;
+      } catch (e) {
+        if (e instanceof ApiError && e.code === 'film_offset' && tries < 3) {
+          tries++;
+          continue;
+        }
+        throw e;
+      }
+    }
+    offset = end + 1;
+    onProgress?.(offset / total);
+  }
+  return id;
+}
+
+export function cinemaFilmStreamUrl(filmId: string): string {
+  return `/api/cinema/films/${filmId}/stream`;
+}

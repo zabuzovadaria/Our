@@ -258,6 +258,11 @@ export const IconExpand = ({ size }: P) => (
     <path d="M4.500 9.500v-5h5M19.500 14.500v5h-5M4.500 4.500l6 6M19.500 19.500l-6-6" />
   </Svg>
 );
+export const IconShrink = ({ size }: P) => (
+  <Svg size={size}>
+    <path d="M9.500 4.500v5h-5M14.500 19.500v-5h5M9.500 9.500l-6-6M14.500 14.500l6 6" />
+  </Svg>
+);
 export const IconClip = ({ size }: P) => (
   <Svg size={size}>
     <path d="M20 11.500l-7.800 7.800a5 5 0 0 1-7.100-7.100l8.300-8.300a3.400 3.400 0 0 1 4.800 4.800l-8.200 8.200a1.700 1.700 0 0 1-2.400-2.400L15 7" />

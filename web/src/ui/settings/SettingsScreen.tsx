@@ -12,6 +12,8 @@ import {
   setCustomWallpaper,
   useWallpaper,
 } from '../../lib/wallpapers.ts';
+import { isNativeApp } from '../../lib/native.ts';
+import { vibrate } from '../../lib/feedback.ts';
 import { canVibrate, isIOS } from '../../lib/platform.ts';
 import { type PushState, disablePush, enablePush, pushState } from '../../lib/push.ts';
 import { devicePrefs, mediaErrorText } from '../../state/call.ts';
@@ -287,14 +289,19 @@ function Notifications() {
   const vapid = useApp((s) => s.vapidPublicKey);
   const [state, setState] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => void pushState().then(setState), []);
+  useEffect(() => {
+    const refresh = () => void pushState().then(setState);
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, []);
 
   const STATE_TEXT: Record<PushState, string> = {
     on: 'Включены на этом телефоне',
     off: 'Выключены на этом телефоне',
     denied: 'Запрещены в настройках телефона. Разрешите уведомления для «Между нами» в системе и вернитесь сюда',
     'need-install': 'Заработают после добавления «Между нами» на экран «Домой»',
-    unsupported: 'Этот браузер не умеет уведомления',
+    unsupported: isNativeApp() ? 'Разрешите уведомления для «Между нами»' : 'Этот браузер не умеет уведомления',
   };
 
   return (
@@ -334,6 +341,9 @@ function Notifications() {
         >
           Выключить на этом телефоне
         </button>
+      )}
+      {isNativeApp() && (
+        <Note>Пока приложение свёрнуто, телефон держит связь и показывает уведомления. Текст переписки в них не попадает.</Note>
       )}
       {isIOS && (
         <Note>
@@ -375,16 +385,19 @@ function Sound() {
         <Row
           label="Вибрация"
           hint={
-            canVibrate
+            canVibrate()
               ? 'Сердечко и входящий звонок'
               : 'Этот телефон не даёт сайту вибрировать. Вместо неё — сердца на экране и звук'
           }
         >
           <Toggle
             label="Вибрация"
-            checked={canVibrate && settings.vibration}
-            disabled={!canVibrate}
-            onChange={(v) => save({ vibration: v })}
+            checked={canVibrate() && settings.vibration}
+            disabled={!canVibrate()}
+            onChange={(v) => {
+              save({ vibration: v });
+              if (v) vibrate([40, 60, 40]);
+            }}
           />
         </Row>
         <Row label="Звук сердечка" hint="Короткое «тук-тук», когда вибрации нет">
@@ -644,7 +657,10 @@ function AppPage() {
       )}
       <div className="set-group">
         <Row label="Версия" hint={__APP_VERSION__} />
-        <Row label="Обновление" hint="Само, при следующем открытии приложения" />
+        <Row
+          label="Обновление"
+          hint={isNativeApp() ? 'Сайт обновляется сам. Новые возможности телефона приходят с новым файлом приложения' : 'Само, при следующем открытии приложения'}
+        />
       </div>
       {help && (
         <Dialog onClose={() => setHelp(false)}>

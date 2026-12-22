@@ -87,6 +87,19 @@ create table if not exists media (
 );
 create index if not exists media_pair on media(pair_id);
 
+create table if not exists cinema_films (
+  id uuid primary key,
+  pair_id uuid not null references pairs(id) on delete cascade,
+  uploader_id uuid not null,
+  name text not null,
+  mime text not null,
+  size bigint not null,
+  received bigint not null default 0,
+  ready boolean not null default false,
+  created_at bigint not null
+);
+create index if not exists cinema_films_pair on cinema_films(pair_id);
+
 create table if not exists push_subscriptions (
   id uuid primary key,
   user_id uuid not null references users(id) on delete cascade,

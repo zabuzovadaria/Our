@@ -1,4 +1,5 @@
 // Вибрация и короткие звуки. Звуки собираются на лету, файлов для них нет.
+import { nativeApp } from './native.ts';
 import { canVibrate } from './platform.ts';
 
 let audio: AudioContext | null = null;
@@ -35,7 +36,12 @@ export function heartSound(): void {
 }
 
 export function vibrate(pattern: number | number[]): void {
-  if (canVibrate) navigator.vibrate(pattern);
+  const native = nativeApp();
+  if (native?.vibrate) {
+    native.vibrate(JSON.stringify(pattern));
+    return;
+  }
+  if (canVibrate()) navigator.vibrate(pattern);
 }
 
 /** Одно сердечко: короткое двойное касание. */

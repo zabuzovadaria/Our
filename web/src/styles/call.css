@@ -17,14 +17,30 @@
   animation: fade-in 0.18s;
 }
 
-.call-pip-src {
+/* Видео для окна в окне. Совсем спрятать нельзя: скрытое видео браузер не пускает в окно. */
+.call-pip-src,
+.call-pip-feed {
   position: fixed;
-  width: 160px;
-  height: 90px;
   left: 0;
   bottom: 0;
+  width: 90px;
+  height: 120px;
   opacity: 0.01;
   pointer-events: none;
+}
+
+.call-remote-tap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.call-remote-tap:not(:disabled) {
+  cursor: pointer;
 }
 
 .call-remote {
@@ -34,6 +50,7 @@
   height: 100%;
   object-fit: cover;
   background: #000;
+  pointer-events: none;
 }
 
 .call.with-video::after {
@@ -139,7 +156,33 @@
   font-size: 13.5px;
 }
 
+.call-self-tap {
+  position: absolute;
+  z-index: 3;
+  right: 14px;
+  top: calc(70px + var(--safe-top));
+  width: 104px;
+  height: 148px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
 .call-self {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 16px;
+  background: #000;
+  display: block;
+  pointer-events: none;
+}
+
+.call-self-sole {
   position: absolute;
   z-index: 3;
   right: 14px;
@@ -147,10 +190,26 @@
   width: 104px;
   height: 148px;
   object-fit: cover;
-  object-position: center;
   border-radius: 16px;
   background: #000;
   box-shadow: var(--shadow);
+}
+
+.call-self-badge {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  max-width: calc(100% - 12px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
 }
 
 .mirror {
@@ -224,13 +283,15 @@
   z-index: 65;
   right: 10px;
   top: calc(66px + var(--safe-top));
-  width: 112px;
-  height: 150px;
+  width: 124px;
+  height: 168px;
   border-radius: 18px;
   overflow: hidden;
   background: linear-gradient(160deg, #5a2a24, #2a1613);
   color: #fff;
-  box-shadow: var(--shadow);
+  box-shadow:
+    var(--shadow),
+    0 0 0 1px rgba(255, 255, 255, 0.12);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -260,14 +321,29 @@
   object-fit: cover;
 }
 
+.mini-self-tap {
+  position: absolute;
+  z-index: 4;
+  inset: 8px 8px auto auto;
+  width: 42px;
+  height: 56px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.82);
+  border-radius: 10px;
+  background: #000;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+
 /* Своё видео: маленькая вставка в углу того же окна */
 .mini-call video.mini-self {
-  inset: 6px 6px auto auto;
-  width: 36px;
-  height: 48px;
-  border-radius: 9px;
-  border: 1.5px solid rgba(255, 255, 255, 0.75);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+  pointer-events: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

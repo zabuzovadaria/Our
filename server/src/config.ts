@@ -39,6 +39,9 @@ export const limits = {
   turnTtlSec: 300,
   /** Шифр файла: до 20 МБ содержимого плюс служебные байты шифрования. */
   mediaBytes: 20 * 1024 * 1024 + 1024,
+  /** Свой фильм в кино: до 8 ГБ, кусками по 4 МБ. */
+  cinemaFilmBytes: 8 * 1024 * 1024 * 1024,
+  cinemaFilmChunkBytes: 4 * 1024 * 1024,
   messageBodyChars: 24_000,
   wsPayloadBytes: 256 * 1024,
   ringMs: 45_000,

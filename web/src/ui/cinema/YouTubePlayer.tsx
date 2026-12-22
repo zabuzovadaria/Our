@@ -2,6 +2,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { embedUrl } from '../../lib/links.ts';
 import { type Room, pushRoom, useCinema } from '../../state/cinema.ts';
+import { attachPlayer } from './controls.ts';
+import { noteFilmGesture } from './gesture.ts';
+import { PlayerShield } from './PlayerShield.tsx';
 import { type PlayerState, type Sync, startSync } from './sync.ts';
 
 interface YTPlayer {
@@ -132,7 +135,14 @@ export function YouTubePlayer({ link }: { link: Extract<Room['link'], { source: 
       setNeedTap,
     );
     sync.current = s;
+    const detach = attachPlayer({
+      play: () => p()?.playVideo(),
+      pause: () => p()?.pauseVideo(),
+      seek: (t) => p()?.seekTo(t, true),
+      time: () => p()?.getCurrentTime() || 0,
+    });
     return () => {
+      detach();
       sync.current = null;
       s.stop();
     };
@@ -148,7 +158,12 @@ export function YouTubePlayer({ link }: { link: Extract<Room['link'], { source: 
         allow="autoplay; encrypted-media; picture-in-picture; fullscreen; screen-wake-lock"
         allowFullScreen
         referrerPolicy="strict-origin-when-cross-origin"
+        onPointerDown={() => {
+          noteFilmGesture();
+          window.setTimeout(() => sync.current?.poke(), 400);
+        }}
       />
+      <PlayerShield on={ready && !needTap && !error} />
       {needTap && !error && <div className="player-hint">Нажмите play на плеере, чтобы смотреть вместе</div>}
       {error && <div className="player-error">{error}</div>}
     </>

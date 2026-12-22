@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PublicUser } from '../../../shared/types.ts';
+import { nativeApp } from '../lib/native.ts';
 import { loadDecrypted } from '../state/media.ts';
 import { toast } from '../state/store.ts';
 import { IconBack } from './icons.tsx';
@@ -170,7 +171,9 @@ export function Confirm({
 
 export async function copyText(text: string, done = 'Скопировано'): Promise<void> {
   try {
-    await navigator.clipboard.writeText(text);
+    const native = nativeApp();
+    if (native?.copyText) native.copyText(text);
+    else await navigator.clipboard.writeText(text);
     toast(done);
   } catch {
     toast('Не удалось скопировать. Выделите текст и скопируйте вручную');
@@ -179,6 +182,11 @@ export async function copyText(text: string, done = 'Скопировано'): P
 
 /** Системное «Поделиться». false: телефон так не умеет или человек закрыл окно. */
 export async function shareText(text: string): Promise<boolean> {
+  const native = nativeApp();
+  if (native?.shareText) {
+    native.shareText(text);
+    return true;
+  }
   if (!navigator.share) return false;
   try {
     await navigator.share({ text });

@@ -1,3 +1,5 @@
+import { nativeApp } from './native.ts';
+
 const ua = navigator.userAgent;
 
 export const isIOS =
@@ -9,8 +11,11 @@ export const isStandalone = (): boolean =>
   window.matchMedia('(display-mode: standalone)').matches ||
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
-/** Страница умеет вибрировать только на Android. На iPhone такой возможности у сайта нет. */
-export const canVibrate = isAndroid && typeof navigator.vibrate === 'function';
+/** Вибрация есть у сайта на Android и у оболочки приложения. На iPhone её нет. */
+export const canVibrate = (): boolean => {
+  if (nativeApp()?.vibrate) return true;
+  return isAndroid && typeof navigator.vibrate === 'function';
+};
 
 export const pushSupported = (): boolean =>
   'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -37,6 +42,7 @@ async function acquire(): Promise<void> {
 export function keepScreenOn(on: boolean): void {
   if (wanted === on) return;
   wanted = on;
+  nativeApp()?.keepScreenOn?.(on);
   if (on) void acquire();
   else {
     void lock?.release();

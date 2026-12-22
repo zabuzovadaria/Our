@@ -2,11 +2,13 @@
 import { create } from 'zustand';
 import type { CinemaRoom, HelloEvent, ServerEvent } from '../../../shared/types.ts';
 import { cinemaAad, openBlob, sealBlob } from '../lib/crypto.ts';
+import { cinemaFilmStreamUrl, uploadCinemaFilm } from '../lib/cinema-film.ts';
 import { type CinemaSource, parseCinemaLink } from '../lib/links.ts';
 import { socket } from '../lib/socket.ts';
 import { inCall } from './call.ts';
 import { sendText } from './chat.ts';
 import { getKey, pairId } from './session.ts';
+import { notifyCinema } from '../lib/notify.ts';
 import { app, errorText, setApp, toast } from './store.ts';
 
 export interface Room {
@@ -65,6 +67,11 @@ const open = <T>(blob: string): Promise<T> => openBlob<T>(getKey(), blob, aad())
 
 const partnerName = (): string => app().partner?.name ?? 'Партнёр';
 
+/** Ссылки ВК/YouTube в коде остаются; в интерфейсе пока основной вход — свой файл. */
+export const cinemaLinksEnabled = false;
+
+export type UploadProgress = (frac: number) => void;
+
 export function resetCinema(): void {
   set({ ...empty, filmVolume: app().settings.cinemaVolume });
   setApp({ cinemaChat: false });
@@ -118,6 +125,44 @@ export async function openLink(text: string): Promise<boolean> {
     host: app().me!.id,
     status: 'waiting',
     t: source.source === 'youtube' ? source.start : 0,
+    at: socket.serverNow(),
+  };
+  try {
+    await socket.request({ t: 'cinema:set_link', blob: await seal(room) });
+  } catch (e) {
+    toast(errorText(e, 'Не удалось открыть кино'));
+    return false;
+  }
+  set({ ...empty, room, joined: true, filmVolume: app().settings.cinemaVolume });
+  return true;
+}
+
+/** Выбрали видео с телефона: грузим на сервер и открываем комнату. */
+export async function openFilm(file: File, onProgress?: UploadProgress): Promise<boolean> {
+  if (!/^video\//i.test(file.type) && !/\.(mp4|webm|mov|mkv|m4v)$/i.test(file.name)) {
+    toast('Нужен видеофайл: MP4, WebM, MOV или MKV');
+    return false;
+  }
+  if (!socket.open) {
+    toast('Нет сети. Кино откроется, когда связь вернётся');
+    return false;
+  }
+  let filmId: string;
+  try {
+    filmId = await uploadCinemaFilm(file, onProgress);
+  } catch (e) {
+    toast(errorText(e, 'Не удалось загрузить фильм'));
+    return false;
+  }
+  const url = cinemaFilmStreamUrl(filmId);
+  const title = file.name.replace(/\.[^.]+$/, '') || file.name;
+  const room: Room = {
+    url,
+    link: { source: 'file', filmId },
+    title,
+    host: app().me!.id,
+    status: 'waiting',
+    t: 0,
     at: socket.serverNow(),
   };
   try {
@@ -191,7 +236,10 @@ export async function handleCinemaEvent(ev: ServerEvent): Promise<void> {
         const room = await open<Room>(ev.room.blob);
         // Ссылку вставили с другого моего телефона: комната есть, но плеер здесь не открываем.
         if (ev.room.setBy === me) set({ ...empty, room, filmVolume: get().filmVolume });
-        else set({ ...empty, room, invite: room, partnerIn: true, filmVolume: get().filmVolume });
+        else {
+          set({ ...empty, room, invite: room, partnerIn: true, filmVolume: get().filmVolume });
+          notifyCinema(app().partner?.name ?? 'Партнёр');
+        }
         return;
       }
       case 'cinema:state': {

@@ -1,4 +1,6 @@
 // Подготовка вложений до шифрования: сжатие фото, кадр для видео, проверка размера.
+import { toB64 } from './b64.ts';
+import { nativeApp } from './native.ts';
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const MAX_ATTACH = 10;
@@ -183,6 +185,11 @@ export const safeThumb = (t: unknown): string | null =>
 
 /** Сохранить расшифрованный файл: на телефоне — через «Поделиться», на компьютере — загрузкой. */
 export async function saveBlob(blob: Blob, name: string): Promise<void> {
+  const native = nativeApp();
+  if (native?.saveFile) {
+    native.saveFile(toB64(await blob.arrayBuffer()), name, blob.type || 'application/octet-stream', true);
+    return;
+  }
   const file = new File([blob], name, { type: blob.type });
   const mobile = window.matchMedia('(pointer: coarse)').matches;
   if (mobile && navigator.canShare?.({ files: [file] })) {

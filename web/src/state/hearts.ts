@@ -18,7 +18,7 @@ export const setHeartLayer = (fn: Spawn): void => void (spawn = fn);
 /** Отклик у получателя: вибрация на Android, короткий звук там, где вибрации нет. */
 function feel(pattern: number[]): void {
   const s = app().settings;
-  if (canVibrate && s.vibration) vibrate(pattern);
+  if (canVibrate() && s.vibration) vibrate(pattern);
   else if (s.heartSound) heartSound();
 }
 
@@ -49,7 +49,7 @@ export function receivePulse(on: boolean): void {
 /** Короткое нажатие: одно сердечко. */
 export function tapHeart(): void {
   spawn(4);
-  if (canVibrate && app().settings.vibration) vibrate(15);
+  if (canVibrate() && app().settings.vibration) vibrate(15);
   void sendHeart(1, false);
 }
 
@@ -69,7 +69,7 @@ export function startPulse(onAutoStop: () => void): void {
   const beat = () => {
     beats++;
     spawn(2);
-    if (canVibrate && app().settings.vibration) vibrate(20);
+    if (canVibrate() && app().settings.vibration) vibrate(20);
   };
   beat();
   myTimer = window.setInterval(beat, BEAT_MS);

@@ -5,6 +5,7 @@ import type { CallEndReason, CallState, HelloEvent, ServerEvent } from '../../..
 import { api } from '../lib/api.ts';
 import { callAad, openBlob, sealBlob } from '../lib/crypto.ts';
 import { startRinging, unlockAudio } from '../lib/feedback.ts';
+import { notifyCall } from '../lib/notify.ts';
 import { lockStandardZoom } from '../lib/recorder.ts';
 import { socket } from '../lib/socket.ts';
 import { getKey, pairId } from './session.ts';
@@ -36,6 +37,8 @@ interface CallStore {
   pip: boolean;
   /** Громкость голоса партнёра, 0…1 */
   voiceVolume: number;
+  /** Кто на большом экране в видеозвонке */
+  videoFocus: 'partner' | 'self';
 }
 
 const idle: CallStore = {
@@ -56,6 +59,7 @@ const idle: CallStore = {
   minimized: false,
   pip: false,
   voiceVolume: 1,
+  videoFocus: 'partner',
 };
 
 export const useCall = create<CallStore>(() => idle);
@@ -65,6 +69,11 @@ const set = useCall.setState;
 export const inCall = (): boolean => get().phase !== 'idle';
 
 export const setPip = (pip: boolean): void => set({ pip });
+
+export const toggleVideoFocus = (): void =>
+  set((s) => ({ videoFocus: s.videoFocus === 'partner' ? 'self' : 'partner' }));
+
+export const setVideoFocus = (videoFocus: 'partner' | 'self'): void => set({ videoFocus });
 
 // ——— Выбранные устройства: хранятся на этом телефоне ———
 
@@ -228,6 +237,7 @@ function onIncoming(call: CallState): void {
   if (get().phase !== 'idle') return;
   set({ phase: 'incoming', callId: call.callId, video: call.video, isCaller: false, minimized: false });
   stopRing = startRinging('incoming', app().settings.vibration);
+  notifyCall(app().partner?.name ?? 'Партнёр');
 }
 
 export async function acceptCall(): Promise<void> {
@@ -510,50 +520,87 @@ export const switchCamera = (): Promise<void> =>
 
 export const setMinimized = (minimized: boolean): void => set({ minimized });
 
-/** После фона iPhone часто гасит дорожки. Включаем их снова, звонок не рвём. */
-export async function reviveMedia(): Promise<void> {
+const trackDead = (t: MediaStreamTrack | null): boolean => !t || t.readyState !== 'live';
+
+let reviving: Promise<void> | null = null;
+let askedOnTap = false;
+
+/**
+ * После фона телефон гасит микрофон и камеру: дорожка остаётся, но молчит или закрывается.
+ * Когда приложение снова на экране, проверяем дорожки и, если нужно, включаем их заново. Звонок не рвём.
+ */
+export function reviveMedia(): Promise<void> {
+  reviving ??= revive().finally(() => {
+    reviving = null;
+  });
+  return reviving;
+}
+
+async function revive(): Promise<void> {
   const s = get();
-  if (s.phase === 'idle' || !s.local) return;
-  const audioDead = !audioTrack || audioTrack.readyState !== 'live';
-  const videoDead = s.camOn && (!videoTrack || videoTrack.readyState !== 'live');
+  if (s.phase === 'idle' || s.phase === 'incoming' || !s.local) return;
+  if (audioTrack) audioTrack.enabled = s.micOn;
+  if (videoTrack) videoTrack.enabled = true;
+  // Телефон иногда возвращает дорожки сам, через мгновение после возвращения.
+  if (audioTrack?.muted || videoTrack?.muted) await new Promise((r) => setTimeout(r, 700));
+  if (get().local !== s.local || get().phase === 'idle') return;
+
+  const audioDead = trackDead(audioTrack) || !!audioTrack?.muted;
+  const videoDead = s.camOn && (trackDead(videoTrack) || !!videoTrack?.muted);
   if (!audioDead && !videoDead) {
-    if (audioTrack) audioTrack.enabled = s.micOn;
-    if (videoTrack) videoTrack.enabled = true;
-    set({ tick: s.tick + 1 });
+    set({ tick: get().tick + 1 });
     return;
   }
+  let stream: MediaStream;
   try {
-    const stream = await getMedia(s.camOn || videoDead, s.facing);
-    if (get().local !== s.local || get().phase === 'idle') {
-      for (const t of stream.getTracks()) t.stop();
-      return;
-    }
-    const nextAudio = stream.getAudioTracks()[0] ?? null;
-    const nextVideo = stream.getVideoTracks()[0] ?? null;
-    if (nextAudio) {
-      nextAudio.enabled = s.micOn;
-      audioTrack?.stop();
-      if (audioTrack) s.local.removeTrack(audioTrack);
-      s.local.addTrack(nextAudio);
-      audioTrack = nextAudio;
-      const sender = pc?.getSenders().find((x) => x.track?.kind === 'audio' || (!x.track && x !== videoSender()));
-      await sender?.replaceTrack(nextAudio);
-    }
-    if (s.camOn && nextVideo) {
-      await lockStandardZoom(nextVideo);
-      videoTrack?.stop();
-      if (videoTrack) s.local.removeTrack(videoTrack);
-      s.local.addTrack(nextVideo);
-      videoTrack = nextVideo;
-      await videoSender()?.replaceTrack(nextVideo);
-    } else {
-      nextVideo?.stop();
-    }
-    set({ local: s.local, camOn: !!videoTrack, micOn: s.micOn, tick: get().tick + 1 });
-    void sendMediaState();
+    stream = await getMedia(videoDead, s.facing);
   } catch {
-    // доступ к микрофону снова спросят при следующем касании
+    // Телефон мог ещё не отдать микрофон: спросим снова при первом касании.
+    if (!askedOnTap) {
+      askedOnTap = true;
+      window.addEventListener(
+        'pointerdown',
+        () => {
+          askedOnTap = false;
+          void reviveMedia();
+        },
+        { once: true, passive: true },
+      );
+    }
+    return;
   }
+  if (get().local !== s.local || get().phase === 'idle') {
+    for (const t of stream.getTracks()) t.stop();
+    return;
+  }
+  const nextAudio = stream.getAudioTracks()[0] ?? null;
+  const nextVideo = stream.getVideoTracks()[0] ?? null;
+  if (audioDead && nextAudio) {
+    nextAudio.enabled = get().micOn;
+    if (audioTrack) {
+      audioTrack.stop();
+      s.local.removeTrack(audioTrack);
+    }
+    s.local.addTrack(nextAudio);
+    audioTrack = nextAudio;
+    const sender = pc?.getSenders().find((x) => x.track?.kind === 'audio');
+    await sender?.replaceTrack(nextAudio);
+  } else {
+    nextAudio?.stop();
+  }
+  if (videoDead && nextVideo && get().camOn) {
+    await lockStandardZoom(nextVideo);
+    if (videoTrack) {
+      videoTrack.stop();
+      s.local.removeTrack(videoTrack);
+    }
+    s.local.addTrack(nextVideo);
+    videoTrack = nextVideo;
+    await videoSender()?.replaceTrack(nextVideo);
+  } else {
+    nextVideo?.stop();
+  }
+  set({ tick: get().tick + 1 });
 }
 export const setVoiceVolume = (v: number): void => set({ voiceVolume: Math.min(1, Math.max(0, v)) });
 

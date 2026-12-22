@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { embedUrl } from '../../lib/links.ts';
 import { type Room, useCinema } from '../../state/cinema.ts';
+import { attachPlayer } from './controls.ts';
+import { noteFilmGesture } from './gesture.ts';
+import { PlayerShield } from './PlayerShield.tsx';
 import { type PlayerState, type Sync, startSync } from './sync.ts';
 
 /** Что плеер ВК присылает странице */
@@ -45,11 +48,20 @@ export function VkPlayer({
   const [ready, setReady] = useState(false);
   const [manual, setManual] = useState(false);
   const [needTap, setNeedTap] = useState(false);
+  const [ad, setAd] = useState(false);
   const [error, setError] = useState('');
+  const [gen, setGen] = useState(0);
+  const firstLoad = useRef(true);
   const volume = useCinema((s) => s.filmVolume);
+  const src = embedUrl(link);
 
   const send = (method: string, extra?: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage({ method, ...extra }, '*');
+  };
+  // Реклама и запуск ролика на телефоне часто начинаются только после касания самого плеера.
+  const touched = () => {
+    noteFilmGesture();
+    window.setTimeout(() => sync.current?.poke(), 400);
   };
 
   useEffect(() => {
@@ -59,8 +71,10 @@ export function VkPlayer({
   useEffect(() => {
     let inited = false;
     live.current = { state: 'idle', time: 0, ad: false };
+    firstLoad.current = true;
     setReady(false);
     setManual(false);
+    setAd(false);
     setError('');
 
     const onMessage = (e: MessageEvent) => {
@@ -75,8 +89,17 @@ export function VkPlayer({
       const l = live.current;
       if (typeof m.time === 'number' && Number.isFinite(m.time)) l.time = m.time;
       if (m.state) l.state = STATES[m.state] ?? 'idle';
-      if (m.event === 'adStarted') l.ad = true;
-      if (m.event === 'adCompleted') l.ad = false;
+      if (m.event === 'adStarted') {
+        l.ad = true;
+        setAd(true);
+        // Пока шла реклама, фильм могли поставить на паузу. Тогда после рекламы ролик не должен начаться сам.
+        if (useCinema.getState().room?.status !== 'playing') window.setTimeout(() => send('pause'), 300);
+      }
+      if (m.event === 'adCompleted') {
+        l.ad = false;
+        setAd(false);
+        if (useCinema.getState().room?.status !== 'playing') send('pause');
+      }
       if (m.event === 'error') setError('Видео не открылось: ролик недоступен. Вставьте другую ссылку.');
       if (m.event === 'started' || m.event === 'resumed') setError('');
       if (m.event !== 'timeupdate') sync.current?.poke();
@@ -97,7 +120,7 @@ export function VkPlayer({
       clearInterval(hello);
       clearTimeout(giveUp);
     };
-  }, [link.oid, link.id, link.hash]);
+  }, [link.oid, link.id, link.hash, gen]);
 
   useEffect(() => {
     if (ready) send('set_volume', { volume: volume / 100 });
@@ -117,23 +140,45 @@ export function VkPlayer({
       setNeedTap,
     );
     sync.current = s;
+    const detach = attachPlayer({
+      play: () => send('play'),
+      pause: () => send('pause'),
+      seek: (t) => send('seek', { time: Math.max(0, t) }),
+      time: () => live.current.time,
+    });
     return () => {
+      detach();
       sync.current = null;
       s.stop();
     };
   }, [ready]);
 
+  // Пока идёт реклама или телефон ждёт касания play, плеер должен принимать нажатия.
+  // В остальное время щит закрывает ролики ВК: на паузе и в конце они открываются поверх фильма.
+  const shield = ready && !manual && !needTap && !ad && !error;
+
   return (
     <>
       <iframe
         ref={frame}
-        key={`${link.oid}_${link.id}`}
+        key={`${link.oid}_${link.id}_${gen}`}
         title="Плеер ВК Видео"
-        src={embedUrl(link)}
+        src={src}
         allow="autoplay; encrypted-media; fullscreen; picture-in-picture; screen-wake-lock"
         allowFullScreen
         referrerPolicy="strict-origin-when-cross-origin"
+        onPointerDown={touched}
+        onTouchEnd={touched}
+        onLoad={() => {
+          if (firstLoad.current) {
+            firstLoad.current = false;
+            return;
+          }
+          // Плеер ушёл на другой ролик. Возвращаем тот, который смотрят вместе.
+          setGen((n) => n + 1);
+        }}
       />
+      <PlayerShield on={shield} />
       {needTap && !error && (
         <div className="player-hint">Нажмите play на плеере. Если идёт реклама, фильм продолжится сразу после неё</div>
       )}

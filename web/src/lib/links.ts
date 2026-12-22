@@ -2,7 +2,8 @@
 
 export type CinemaSource =
   | { source: 'youtube'; videoId: string; start: number }
-  | { source: 'vk'; oid: string; id: string; hash: string | null };
+  | { source: 'vk'; oid: string; id: string; hash: string | null }
+  | { source: 'file'; filmId: string };
 
 export type CinemaLink = CinemaSource & { url: string };
 
@@ -76,11 +77,15 @@ export function parseCinemaLink(text: string): CinemaLink | null {
 }
 
 export function embedUrl(link: CinemaSource): string {
+  if (link.source === 'file') {
+    return `/api/cinema/films/${link.filmId}/stream`;
+  }
   if (link.source === 'youtube') {
     const q = new URLSearchParams({
       enablejsapi: '1',
       playsinline: '1',
       rel: '0',
+      fs: '0',
       origin: location.origin,
     });
     if (link.start) q.set('start', String(link.start));

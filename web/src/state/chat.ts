@@ -9,6 +9,7 @@ import { RECORD_LIMITS, type Recording } from '../lib/recorder.ts';
 import { SocketError, socket } from '../lib/socket.ts';
 import { encryptToCache, uploadFromCache } from './media.ts';
 import { getKey, myId, pairId } from './session.ts';
+import { notifyMessage } from '../lib/notify.ts';
 import { app, toast } from './store.ts';
 
 export type Content =
@@ -259,6 +260,9 @@ export async function handleChatEvent(ev: ServerEvent): Promise<void> {
     void outbox.del(ev.message.id).catch(() => {});
     if (!known && m.senderId && m.senderId !== app().me?.id) {
       if (m.content.kind === 'heart' && !m.content.p) onHeart(m.content.n);
+      if (m.content.kind !== 'system' && m.content.kind !== 'deleted' && m.content.kind !== 'broken') {
+        notifyMessage(m.content.kind, app().partner?.name ?? 'Партнёр');
+      }
       acknowledge();
     }
     return;

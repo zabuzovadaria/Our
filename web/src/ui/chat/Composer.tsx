@@ -244,7 +244,7 @@ export function Composer() {
       setRec(null);
       toast(UNSUPPORTED, 5000);
     };
-    if (canVibrate && app().settings.vibration) vibrate(15);
+    if (canVibrate() && app().settings.vibration) vibrate(15);
     setRec({ kind, locked: false, startedAt: Date.now(), stream: a.stream });
     // На пределе запись останавливается сама и сразу уходит.
     limitTimer.current = window.setTimeout(() => void finish(true), RECORD_LIMITS[kind].maxSec * 1000);

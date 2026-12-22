@@ -2,6 +2,7 @@
 // либо человек сам нажал play, паузу или перемотал, и это уходит второму.
 import { socket } from '../../lib/socket.ts';
 import { type Room, notePlayerTime, pushRoom, useCinema } from '../../state/cinema.ts';
+import { filmGestureRecent } from './gesture.ts';
 
 export type PlayerState = 'idle' | 'playing' | 'buffering' | 'paused' | 'ended';
 
@@ -138,6 +139,11 @@ export function startSync(p: PlayerAdapter, onNeedTap: (need: boolean) => void):
     }
 
     if (now < quietUntil) {
+      // Пауза во время рекламы: после ролика плеер ВК сам не останавливается. Держим паузу и здесь.
+      if (!want && playing) {
+        p.pause();
+        return;
+      }
       if (playing !== want && !retried && now - commandedAt > 700) {
         retried = true;
         if (want) p.play();
@@ -162,7 +168,17 @@ export function startSync(p: PlayerAdapter, onNeedTap: (need: boolean) => void):
         }
         return;
       }
-      // Человек сам нажал play или паузу. Это становится общим состоянием.
+      // Состояние плеера разошлось с комнатой. Командой человека это считается только после касания самого плеера.
+      // Иначе ролик снова запускает реклама или телефон, и пауза сама снимается.
+      if (!filmGestureRecent()) {
+        commandedAt = now;
+        quietUntil = now + 1000;
+        confirmed = false;
+        if (want) p.play();
+        else p.pause();
+        return;
+      }
+      // Человек сам нажал play или паузу на плеере. Это становится общим состоянием.
       let t = cur;
       if (playing && first && Math.abs(cur - room.t) > 1) {
         // Плеер только что открыли, а фильм уже смотрели: продолжаем с общего места, а не с начала.

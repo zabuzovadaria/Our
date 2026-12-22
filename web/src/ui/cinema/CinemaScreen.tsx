@@ -1,5 +1,5 @@
 // Вкладка «Кино»: ссылка, приглашение, плеер и разговор рядом.
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { shortUrl } from '../../lib/links.ts';
 import { socket } from '../../lib/socket.ts';
 import { hangup, setVoiceVolume, startCall, toggleCam, toggleMic, useCall } from '../../state/call.ts';
@@ -11,6 +11,8 @@ import {
   declineInvite,
   dismissOfferCall,
   leaveCinema,
+  cinemaLinksEnabled,
+  openFilm,
   openLink,
   pushRoom,
   setFilmVolume,
@@ -31,15 +33,60 @@ import {
   IconPhone,
   IconPhoneOff,
   IconExpand,
+  IconPause,
+  IconPlay,
+  IconShrink,
   IconSync,
   IconVideo,
   IconVideoOff,
   IconVolume,
 } from '../icons.tsx';
+import { jumpFilm, toggleFilm } from './controls.ts';
+import { cinemaFull, exitCinemaFull, subscribeCinemaFull, toggleCinemaFull, watchCinemaFullscreen } from './full.ts';
+import { HostedPlayer } from './HostedPlayer.tsx';
 import { VkPlayer } from './VkPlayer.tsx';
 import { YouTubePlayer } from './YouTubePlayer.tsx';
 
 const roomTitle = (room: Room): string => room.title || shortUrl(room.url);
+
+function UploadForm({ compact = false }: { compact?: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const pick = async (file: File | undefined) => {
+    if (!file || busy) return;
+    setBusy(true);
+    setProgress(0);
+    const ok = await openFilm(file, setProgress);
+    setBusy(false);
+    if (ok) setProgress(null);
+  };
+
+  return (
+    <div className={`cinema-form ${compact ? 'compact' : ''}`}>
+      <input
+        ref={input}
+        type="file"
+        accept="video/mp4,video/webm,video/quicktime,video/x-matroska,.mkv,.m4v"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          void pick(f);
+        }}
+      />
+      <button type="button" className="btn primary block" disabled={busy} onClick={() => input.current?.click()}>
+        {busy ? (progress !== null ? `Загрузка ${Math.round(progress * 100)}%` : 'Загрузка…') : compact ? 'Другой фильм' : 'Выбрать фильм'}
+      </button>
+      {busy && progress !== null && (
+        <div className="cinema-upload-bar" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+          <span style={{ width: `${Math.round(progress * 100)}%` }} />
+        </div>
+      )}
+      {!compact && <p className="muted small center">До 8 ГБ. На Wi‑Fi быстрее; на телефоне большой файл может грузиться часами.</p>}
+    </div>
+  );
+}
 
 function LinkForm({ compact = false }: { compact?: boolean }) {
   const [text, setText] = useState('');
@@ -85,10 +132,16 @@ function Empty() {
         </div>
         <h2>Кино вместе</h2>
         <p className="muted center">
-          Вставьте ссылку на видео ВК или YouTube. Партнёр получит приглашение, и вы будете смотреть один ролик,
-          оставаясь на связи.
+          Загрузите свой фильм — он останется на вашем сервере только для пары. Пауза и перемотка синхронизируются, как в
+          обычном кино вдвоём.
         </p>
-        <LinkForm />
+        <UploadForm />
+        {cinemaLinksEnabled && (
+          <>
+            <p className="muted small center">Или ссылка ВК / YouTube</p>
+            <LinkForm />
+          </>
+        )}
         <p className="cinema-tip">
           <IconHeadphones size={18} />
           В наушниках голос чище: звук фильма из динамика попадает в микрофон.
@@ -252,6 +305,33 @@ function CallPanel() {
   );
 }
 
+/** Пауза, пуск и перемотка на 10 секунд. Работают у обоих: второй увидит то же самое. */
+function FilmBar({ status, stalled }: { status: Room['status']; stalled: boolean }) {
+  const playing = status === 'playing';
+  return (
+    <div className="film-bar">
+      <button type="button" className="film-btn" disabled={stalled || status === 'waiting'} onClick={() => jumpFilm(-10)} aria-label="Назад на 10 секунд">
+        −10
+      </button>
+      <button type="button" className="film-btn main" disabled={stalled} onClick={toggleFilm} aria-label={playing ? 'Пауза' : 'Смотреть'}>
+        {playing ? <IconPause size={26} /> : <IconPlay size={26} />}
+        <span>{playing ? 'Пауза' : 'Смотреть'}</span>
+      </button>
+      <button type="button" className="film-btn" disabled={stalled || status === 'waiting'} onClick={() => jumpFilm(10)} aria-label="Вперёд на 10 секунд">
+        +10
+      </button>
+      <button
+        type="button"
+        className="film-btn"
+        onClick={toggleCinemaFull}
+        aria-label={cinemaFull() ? 'Выйти из полного экрана' : 'Полный экран'}
+      >
+        {cinemaFull() ? <IconShrink size={22} /> : <IconExpand size={22} />}
+      </button>
+    </div>
+  );
+}
+
 function Watching({ room }: { room: Room }) {
   const me = useApp((s) => s.me);
   const partner = useApp((s) => s.partner);
@@ -267,6 +347,7 @@ function Watching({ room }: { room: Room }) {
   const [vkManual, setVkManual] = useState(false);
   const isHost = room.host === me?.id;
   const vk = room.link.source === 'vk';
+  const file = room.link.source === 'file';
 
   useEffect(() => setAnother(false), [room.url]);
   useEffect(() => setVkManual(false), [room.url]);
@@ -276,12 +357,16 @@ function Watching({ room }: { room: Room }) {
       <div className="player">
         {room.link.source === 'youtube' ? (
           <YouTubePlayer link={room.link} />
-        ) : (
+        ) : room.link.source === 'vk' ? (
           <VkPlayer link={room.link} onManual={setVkManual} />
+        ) : (
+          <HostedPlayer link={room.link} />
         )}
         {countdownAt && vkManual && <Countdown at={countdownAt} isHost={isHost} />}
         {stalled && <div className="player-stall">Связь прервалась. Фильм на паузе</div>}
       </div>
+
+      {!(vk && vkManual) && <FilmBar status={room.status} stalled={stalled} />}
 
       <div className="scroll">
         <div className="cinema-info">
@@ -306,8 +391,9 @@ function Watching({ room }: { room: Room }) {
           ) : (
             <div className="cinema-card">
               <p className="muted small">
-                Play, пауза и перемотка сразу повторяются у второго. Если у кого-то пропадает связь, фильм встаёт на паузу
-                у обоих.
+                {file
+                  ? 'Кнопки под видео и касание экрана: пауза и перемотка сразу у обоих. При обрыве связи фильм встаёт на паузе.'
+                  : 'Нажмите на видео или на кнопку под ним: пауза сразу встанет у обоих. Если у кого-то пропадает связь, фильм встаёт на паузу у обоих. Другие ролики ВК на плеере не открываются.'}
               </p>
             </div>
           )}
@@ -337,11 +423,15 @@ function Watching({ room }: { room: Room }) {
           </div>
 
           {another ? (
-            <LinkForm compact />
+            cinemaLinksEnabled ? (
+              <LinkForm compact />
+            ) : (
+              <UploadForm compact />
+            )
           ) : (
             <button type="button" className="btn block" onClick={() => setAnother(true)}>
               <IconLink size={20} />
-              Другое видео
+              {cinemaLinksEnabled ? 'Другое видео' : 'Другой фильм'}
             </button>
           )}
           <button type="button" className="btn danger block" onClick={() => (isHost ? setConfirm(true) : leaveCinema(false))}>
@@ -391,9 +481,15 @@ export function CinemaScreen() {
   const room = useCinema((s) => s.room);
   const joined = useCinema((s) => s.joined);
   const invite = useCinema((s) => s.invite);
+  const full = useSyncExternalStore(subscribeCinemaFull, cinemaFull, cinemaFull);
+
+  useEffect(() => watchCinemaFullscreen(), []);
+  useEffect(() => {
+    if (!joined && cinemaFull()) exitCinemaFull();
+  }, [joined]);
 
   return (
-    <div className="screen cinema">
+    <div className={`screen cinema ${full ? 'film-full' : ''}`}>
       <TopBar title="Кино" />
       {room && joined ? (
         <Watching room={room} />
