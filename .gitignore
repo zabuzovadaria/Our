@@ -17,3 +17,6 @@ android-app/android/app/build/
 android-app/android/local.properties
 android-app/android/captures/
 android-app/android/app/release/
+android/
+*.apk
+*.jks
