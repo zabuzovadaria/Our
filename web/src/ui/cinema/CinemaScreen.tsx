@@ -1,6 +1,7 @@
 // Вкладка «Кино»: ссылка, приглашение, плеер и разговор рядом.
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { deleteCinemaFilm } from '../../lib/cinema-film.ts';
+import { fileSize } from '../../lib/attach.ts';
+import { deleteCinemaFilm, listCinemaFilms, type CinemaFilmItem } from '../../lib/cinema-film.ts';
 import { shortUrl } from '../../lib/links.ts';
 import { socket } from '../../lib/socket.ts';
 import { hangup, setVoiceVolume, startCall, toggleCam, toggleMic, useCall } from '../../state/call.ts';
@@ -15,6 +16,7 @@ import {
   cinemaLinksEnabled,
   openFilm,
   openLink,
+  openSavedFilm,
   pushRoom,
   setFilmVolume,
   startCountdown,
@@ -125,6 +127,43 @@ function LinkForm({ compact = false }: { compact?: boolean }) {
   );
 }
 
+function SavedFilms() {
+  const [films, setFilms] = useState<CinemaFilmItem[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  useEffect(() => {
+    void listCinemaFilms()
+      .then(setFilms)
+      .catch(() => setFilms([]));
+  }, []);
+
+  if (!films.length) return null;
+
+  return (
+    <div className="cinema-saved">
+      <p className="muted small center">На сервере уже есть фильм — можно смотреть снова без загрузки</p>
+      <ul className="cinema-saved-list">
+        {films.map((f) => (
+          <li key={f.id}>
+            <button
+              type="button"
+              className="btn block cinema-saved-btn"
+              disabled={openId === f.id}
+              onClick={async () => {
+                setOpenId(f.id);
+                await openSavedFilm(f);
+                setOpenId(null);
+              }}
+            >
+              <span className="cinema-saved-name">{f.name}</span>
+              <span className="muted small">{fileSize(f.size)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function Empty() {
   return (
     <div className="scroll">
@@ -137,6 +176,7 @@ function Empty() {
           Загрузите свой фильм — он останется на вашем сервере только для пары. Пауза и перемотка синхронизируются, как в
           обычном кино вдвоём.
         </p>
+        <SavedFilms />
         <UploadForm />
         {cinemaLinksEnabled && (
           <>

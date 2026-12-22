@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import type { CinemaRoom, HelloEvent, ServerEvent } from '../../../shared/types.ts';
 import { cinemaAad, openBlob, sealBlob } from '../lib/crypto.ts';
-import { cinemaFilmStreamUrl, uploadCinemaFilm } from '../lib/cinema-film.ts';
+import { type CinemaFilmItem, cinemaFilmStreamUrl, uploadCinemaFilm } from '../lib/cinema-film.ts';
 import { type CinemaSource, parseCinemaLink } from '../lib/links.ts';
 import { socket } from '../lib/socket.ts';
 import { inCall } from './call.ts';
@@ -137,25 +137,12 @@ export async function openLink(text: string): Promise<boolean> {
   return true;
 }
 
-/** Выбрали видео с телефона: грузим на сервер и открываем комнату. */
-export async function openFilm(file: File, onProgress?: UploadProgress): Promise<boolean> {
-  if (!/^video\//i.test(file.type) && !/\.(mp4|webm|mov|mkv|m4v)$/i.test(file.name)) {
-    toast('Нужен видеофайл: MP4, WebM, MOV или MKV');
-    return false;
-  }
+async function openFilmRoom(filmId: string, title: string): Promise<boolean> {
   if (!socket.open) {
     toast('Нет сети. Кино откроется, когда связь вернётся');
     return false;
   }
-  let filmId: string;
-  try {
-    filmId = await uploadCinemaFilm(file, onProgress);
-  } catch (e) {
-    toast(errorText(e, 'Не удалось загрузить фильм'));
-    return false;
-  }
   const url = cinemaFilmStreamUrl(filmId);
-  const title = file.name.replace(/\.[^.]+$/, '') || file.name;
   const room: Room = {
     url,
     link: { source: 'file', filmId },
@@ -173,6 +160,33 @@ export async function openFilm(file: File, onProgress?: UploadProgress): Promise
   }
   set({ ...empty, room, joined: true, filmVolume: app().settings.cinemaVolume });
   return true;
+}
+
+/** Уже загруженный на сервер фильм — снова открыть комнату без повторной загрузки. */
+export async function openSavedFilm(film: Pick<CinemaFilmItem, 'id' | 'name'>): Promise<boolean> {
+  const title = film.name.replace(/\.[^.]+$/, '') || film.name;
+  return openFilmRoom(film.id, title);
+}
+
+/** Выбрали видео с телефона: грузим на сервер и открываем комнату. */
+export async function openFilm(file: File, onProgress?: UploadProgress): Promise<boolean> {
+  if (!/^video\//i.test(file.type) && !/\.(mp4|webm|mov|mkv|m4v)$/i.test(file.name)) {
+    toast('Нужен видеофайл: MP4, WebM, MOV или MKV');
+    return false;
+  }
+  if (!socket.open) {
+    toast('Нет сети. Кино откроется, когда связь вернётся');
+    return false;
+  }
+  let filmId: string;
+  try {
+    filmId = await uploadCinemaFilm(file, onProgress);
+  } catch (e) {
+    toast(errorText(e, 'Не удалось загрузить фильм'));
+    return false;
+  }
+  const title = file.name.replace(/\.[^.]+$/, '') || file.name;
+  return openFilmRoom(filmId, title);
 }
 
 export async function acceptInvite(): Promise<void> {

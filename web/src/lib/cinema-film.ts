@@ -2,6 +2,20 @@ import { ApiError, api } from './api.ts';
 
 export type Progress = (frac: number) => void;
 
+export type CinemaFilmItem = {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  createdAt: number;
+};
+
+/** Готовые фильмы пары на сервере (переживают выход и перезаход). */
+export async function listCinemaFilms(): Promise<CinemaFilmItem[]> {
+  const { films } = await api<{ films: CinemaFilmItem[] }>('GET', '/api/cinema/films');
+  return films;
+}
+
 const CHUNK = 4 * 1024 * 1024;
 
 async function apiJson<T>(method: string, path: string, body?: unknown): Promise<T> {

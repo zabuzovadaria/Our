@@ -59,6 +59,25 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
   const auth = { preHandler: requireAuth };
   const chunkLimit = limits.cinemaFilmChunkBytes + 64 * 1024;
 
+  app.get('/api/cinema/films', auth, async (req) => {
+    const rows = await ctx.db.query<{ id: string; name: string; mime: string; size: number; created_at: number }>(
+      `select id, name, mime, size, created_at from cinema_films
+       where pair_id = $1 and ready = true
+       order by created_at desc
+       limit 12`,
+      [req.session.pairId],
+    );
+    return {
+      films: rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        mime: r.mime,
+        size: r.size,
+        createdAt: r.created_at,
+      })),
+    };
+  });
+
   app.post<{ Body: { id: string; name: string; size: number; mime?: string } }>(
     '/api/cinema/films',
     auth,

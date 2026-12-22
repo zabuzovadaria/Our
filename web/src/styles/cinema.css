@@ -1,3 +1,32 @@
+.cinema-saved {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cinema-saved-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cinema-saved-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+
+.cinema-saved-name {
+  font-weight: 600;
+  word-break: break-word;
+}
+
 .cinema-empty {
   min-height: 100%;
   display: flex;
