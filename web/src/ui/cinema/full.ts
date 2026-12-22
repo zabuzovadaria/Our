@@ -1,5 +1,7 @@
 /** Полный экран кино: свой, не системный. Иначе плеер закрывает окно собеседника. */
 
+import { nativeApp } from '../../lib/native.ts';
+
 type Listener = () => void;
 
 let on = false;
@@ -7,33 +9,36 @@ const listeners = new Set<Listener>();
 
 const notify = (): void => listeners.forEach((fn) => fn());
 
+function setLandscape(lock: boolean): void {
+  nativeApp()?.setLandscape?.(lock);
+  if (!lock) {
+    try {
+      screen.orientation?.unlock();
+    } catch {
+      // браузер не дал повернуть
+    }
+    return;
+  }
+  void screen.orientation?.lock?.('landscape-primary').catch(() => {
+    void screen.orientation?.lock?.('landscape').catch(() => {});
+  });
+}
+
 export const cinemaFull = (): boolean => on;
 
 export function setCinemaFull(next: boolean): void {
   if (on === next) return;
   on = next;
   document.documentElement.classList.toggle('cinema-full', next);
-  if (next) {
-    try {
-      history.pushState({ cinemaFull: true }, '');
-    } catch {
-      // история недоступна: выйти можно кнопкой на экране
-    }
-  }
+  setLandscape(next);
   notify();
 }
 
 export function toggleCinemaFull(): void {
-  if (on) exitCinemaFull();
-  else setCinemaFull(true);
+  setCinemaFull(!on);
 }
 
 export function exitCinemaFull(): void {
-  if (!on) return;
-  if (history.state && (history.state as { cinemaFull?: boolean }).cinemaFull) {
-    history.back();
-    return;
-  }
   setCinemaFull(false);
 }
 
@@ -50,22 +55,17 @@ export function watchCinemaFullscreen(): () => void {
     void document.exitFullscreen?.().catch(() => {});
     setCinemaFull(true);
   };
-  const onPop = () => {
-    if (on) setCinemaFull(false);
-  };
   const w = window as Window & {
     __enterCinemaFull?: () => void;
     __exitCinemaFull?: () => void;
     __cinemaFullOn?: () => boolean;
   };
   w.__enterCinemaFull = () => setCinemaFull(true);
-  w.__exitCinemaFull = () => setCinemaFull(false);
+  w.__exitCinemaFull = () => exitCinemaFull();
   w.__cinemaFullOn = () => on;
   document.addEventListener('fullscreenchange', onFs);
-  window.addEventListener('popstate', onPop);
   return () => {
     document.removeEventListener('fullscreenchange', onFs);
-    window.removeEventListener('popstate', onPop);
     setCinemaFull(false);
   };
 }

@@ -13,7 +13,8 @@
     'html.mezhdu-keyboard.android-tablet-land .shell,html.keyboard.android-apk.android-tablet-land .shell{padding-bottom:0!important;}',
     'html.mezhdu-keyboard.android-tablet-land .tabs,html.keyboard.android-apk.android-tablet-land .tabs{padding-bottom:8px!important;}',
     '/* На Android vv-top/height в landscape часто ломают вёрстку */',
-    'html.mezhdu-keyboard.android-apk .shell,html.keyboard.android-apk .shell{top:0!important;bottom:0!important;height:auto!important;max-height:none!important;}',
+    'html.mezhdu-keyboard.android-apk .shell,html.keyboard.android-apk .shell{top:0!important;bottom:0!important;height:auto!important;max-height:none!important;padding-bottom:0!important;}',
+    'html.mezhdu-keyboard.android-apk .screen.chat .chat-head,html.keyboard.android-apk .screen.chat .chat-head{flex:none!important;}',
     'html.mezhdu-keyboard.android-apk .screen.chat .list-wrap,html.keyboard.android-apk .screen.chat .list-wrap{min-height:0;flex:1;}',
     'html.mezhdu-keyboard.android-apk .screen.chat .list-scroll,html.keyboard.android-apk .screen.chat .list-scroll{flex:1;min-height:0;}',
   ].join('');
@@ -51,9 +52,6 @@
     var el = document.activeElement;
     if (!el || !el.classList || !el.classList.contains('composer-input')) return;
     window.setTimeout(function () {
-      try {
-        el.scrollIntoView({ block: 'end', inline: 'nearest' });
-      } catch (e) {}
       var scroll = document.querySelector('.screen.chat .list-scroll');
       if (scroll) scroll.scrollTop = scroll.scrollHeight;
     }, 80);

@@ -1,5 +1,5 @@
-// Вибрация и короткие звуки. Звуки собираются на лету, файлов для них нет.
-import { nativeApp } from './native.ts';
+// Вибрация и короткие звуки. В APK звук идёт через нативный мост — Web Audio в WebView ненадёжен.
+import { isNativeApp, nativeApp } from './native.ts';
 import { canVibrate } from './platform.ts';
 
 let audio: AudioContext | null = null;
@@ -14,23 +14,50 @@ export function unlockAudio(): void {
   }
 }
 
+async function ensureAudio(): Promise<boolean> {
+  try {
+    audio ??= new AudioContext();
+    if (audio.state === 'suspended') await audio.resume();
+    return audio.state === 'running';
+  } catch {
+    return false;
+  }
+}
+
 function tone(freq: number, at: number, dur: number, gain = 0.07, type: OscillatorType = 'sine'): void {
-  if (!audio || audio.state !== 'running') return;
-  const t0 = audio.currentTime + at;
-  const osc = audio.createOscillator();
-  const g = audio.createGain();
-  osc.type = type;
-  osc.frequency.value = freq;
-  g.gain.setValueAtTime(0.0001, t0);
-  g.gain.exponentialRampToValueAtTime(gain, t0 + 0.02);
-  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(g).connect(audio.destination);
-  osc.start(t0);
-  osc.stop(t0 + dur + 0.02);
+  void ensureAudio().then((ok) => {
+    if (!ok || !audio) return;
+    const t0 = audio.currentTime + at;
+    const osc = audio.createOscillator();
+    const g = audio.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(gain, t0 + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(g).connect(audio.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  });
+}
+
+type FeedbackKind = 'heart' | 'incoming' | 'outgoing';
+
+function nativeFeedback(kind: FeedbackKind): boolean {
+  const native = nativeApp();
+  if (!native?.playFeedback) return false;
+  try {
+    native.playFeedback(kind);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Два мягких удара: «тук-тук». */
 export function heartSound(): void {
+  unlockAudio();
+  if (nativeFeedback('heart')) return;
   tone(196, 0, 0.16, 0.16);
   tone(165, 0.17, 0.22, 0.13);
 }
@@ -41,13 +68,13 @@ export function vibrate(pattern: number | number[]): void {
   const native = nativeApp();
   if (native?.vibrate) {
     try {
-      native.vibrate(JSON.stringify(pattern));
+      native.vibrate(typeof pattern === 'number' ? String(pattern) : JSON.stringify(pattern));
       return;
     } catch {
       // упадём на navigator
     }
   }
-  if (canVibrate()) navigator.vibrate(pattern);
+  if (canVibrate() && typeof navigator.vibrate === 'function') navigator.vibrate(pattern);
 }
 
 /** Одно сердечко: короткое двойное касание. */
@@ -57,21 +84,25 @@ export const HEART_BEAT = [55, 90, 55];
 
 /** Гудки исходящего или звонок входящего. Возвращает функцию остановки. */
 export function startRinging(kind: 'incoming' | 'outgoing', withVibration: boolean): () => void {
+  unlockAudio();
+  const useNative = isNativeApp();
   const play = () => {
     if (kind === 'incoming') {
-      tone(784, 0, 0.18, 0.09);
-      tone(988, 0.2, 0.18, 0.09);
-      tone(1175, 0.4, 0.3, 0.09);
+      if (!nativeFeedback('incoming')) {
+        tone(784, 0, 0.18, 0.12);
+        tone(988, 0.2, 0.18, 0.12);
+        tone(1175, 0.4, 0.3, 0.12);
+      }
       if (withVibration) vibrate([300, 150, 300]);
     } else {
-      tone(440, 0, 0.9, 0.04);
+      if (!nativeFeedback('outgoing')) tone(440, 0, 0.9, 0.08);
     }
   };
   play();
-  const timer = window.setInterval(play, kind === 'incoming' ? 2200 : 3000);
+  const timer = window.setInterval(play, kind === 'incoming' ? (useNative ? 2800 : 2200) : 3000);
   return () => {
     clearInterval(timer);
-    // Входящий не должен оставить после себя вибрацию.
+    nativeApp()?.stopRingtone?.();
     if (kind === 'incoming') vibrate(0);
   };
 }

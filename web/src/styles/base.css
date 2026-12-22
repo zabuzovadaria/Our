@@ -138,10 +138,13 @@ html.keyboard {
   overflow: hidden;
 }
 
+/* Клавиатура: шапка чата и вкладки на месте, сжимается лента между ними. */
 html.keyboard .shell {
-  top: var(--vv-top);
-  bottom: auto;
-  height: var(--vv-height);
+  top: 0;
+  bottom: 0;
+  height: auto;
+  padding-bottom: var(--keyboard-gap, 0px);
+  box-sizing: border-box;
 }
 
 @media (min-width: 600px) {

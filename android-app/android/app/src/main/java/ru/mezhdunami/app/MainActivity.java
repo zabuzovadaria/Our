@@ -10,10 +10,17 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.media.AudioManager;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
+import android.media.ToneGenerator;
 import android.net.Uri;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.VibrationEffect;
@@ -73,6 +80,8 @@ public class MainActivity extends BridgeActivity {
     private String tabletPolyfill = "";
     private String cinemaPolyfill = "";
     private String keyboardPolyfill = "";
+    private Ringtone incomingRing;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private int insetTop = 0;
     private int insetRight = 0;
     private int insetBottom = 0;
@@ -171,7 +180,7 @@ public class MainActivity extends BridgeActivity {
                 + "\n"
                 + keyboardPolyfill;
         if (script.trim().isEmpty()) return;
-        WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton("https://24mezhdunami.ru"));
+        WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton("*"));
     }
 
     private void injectPolyfills(WebView view) {
@@ -339,6 +348,51 @@ public class MainActivity extends BridgeActivity {
             return manager != null ? manager.getDefaultVibrator() : null;
         }
         return getSystemService(Vibrator.class);
+    }
+
+    private void playFeedbackTone(String kind) {
+        if ("heart".equals(kind)) {
+            playTone(AudioManager.STREAM_NOTIFICATION, ToneGenerator.TONE_PROP_ACK, 90);
+            mainHandler.postDelayed(() -> playTone(AudioManager.STREAM_NOTIFICATION, ToneGenerator.TONE_PROP_BEEP, 110), 150);
+        } else if ("incoming".equals(kind)) {
+            try {
+                if (incomingRing == null) {
+                    Uri uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE);
+                    incomingRing = RingtoneManager.getRingtone(this, uri);
+                }
+                if (incomingRing != null) {
+                    if (!incomingRing.isPlaying()) incomingRing.play();
+                } else {
+                    playTone(AudioManager.STREAM_RING, ToneGenerator.TONE_SUP_RINGTONE, 650);
+                }
+            } catch (Exception ignored) {
+                playTone(AudioManager.STREAM_RING, ToneGenerator.TONE_SUP_RINGTONE, 650);
+            }
+        } else if ("outgoing".equals(kind)) {
+            playTone(AudioManager.STREAM_VOICE_CALL, ToneGenerator.TONE_SUP_CALL_WAITING, 420);
+        }
+    }
+
+    private void playTone(int stream, int tone, int ms) {
+        ToneGenerator gen = null;
+        try {
+            gen = new ToneGenerator(stream, 88);
+            gen.startTone(tone, ms);
+        } catch (Exception ignored) {
+            // занят другим звуком
+        } finally {
+            if (gen != null) {
+                mainHandler.postDelayed(gen::release, ms + 40L);
+            }
+        }
+    }
+
+    private void stopIncomingRing() {
+        try {
+            if (incomingRing != null && incomingRing.isPlaying()) incomingRing.stop();
+        } catch (Exception ignored) {
+            // уже остановлен
+        }
     }
 
     private void doVibrate(String raw) {
@@ -552,6 +606,17 @@ public class MainActivity extends BridgeActivity {
             runOnUiThread(() -> doVibrate(pattern));
         }
 
+        /** heart | incoming | outgoing — Web Audio в WebView часто без звука. */
+        @JavascriptInterface
+        public void playFeedback(String kind) {
+            runOnUiThread(() -> playFeedbackTone(kind == null ? "" : kind));
+        }
+
+        @JavascriptInterface
+        public void stopRingtone() {
+            runOnUiThread(MainActivity.this::stopIncomingRing);
+        }
+
         @JavascriptInterface
         public void notify(String title, String body, String tag, String url, String vibrate) {
             runOnUiThread(() -> showNotice(title, body, tag, url, vibrate));
@@ -561,6 +626,16 @@ public class MainActivity extends BridgeActivity {
         public void setLoggedIn(boolean on) {
             loggedIn = on;
             if (!on) runOnUiThread(MainActivity.this::stopStay);
+        }
+
+        @JavascriptInterface
+        public void setLandscape(boolean on) {
+            runOnUiThread(
+                () ->
+                    setRequestedOrientation(
+                        on ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    )
+            );
         }
 
         @JavascriptInterface

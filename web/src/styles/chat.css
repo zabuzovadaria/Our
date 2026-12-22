@@ -1,5 +1,12 @@
 .screen.chat {
   position: relative;
+  min-height: 0;
+}
+
+html.keyboard .screen.chat .chat-head,
+html.keyboard .screen.chat .net-bar,
+html.keyboard .screen.chat .push-prompt {
+  flex: none;
 }
 
 .chat-head {

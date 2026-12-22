@@ -27,6 +27,17 @@
       window.__mezhduVibrate = vibrateNative;
     }
 
+    if (typeof native.playFeedback === 'function') {
+      window.__mezhduPlayFeedback = function (kind) {
+        try {
+          native.playFeedback(kind);
+          return true;
+        } catch (e) {
+          return false;
+        }
+      };
+    }
+
     if (typeof native.shareText === 'function' && !navigator.share) {
       navigator.share = function (data) {
         var text = (data && (data.url || data.text || data.title)) || '';

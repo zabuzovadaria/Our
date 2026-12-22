@@ -43,10 +43,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   let reloaded = false;
   const hadController = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    // В APK перезагрузка сбрасывает вход и выглядит как «само перезапускается».
+    // Автоперезагрузка сбивает кино и чат; обновление подтянется при следующем запуске.
     if (isNativeApp()) return;
-    if (!hadController || reloaded || document.visibilityState === 'visible') return;
+    if (!hadController || reloaded) return;
     reloaded = true;
-    location.reload();
   });
 }

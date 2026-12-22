@@ -16,6 +16,10 @@ export interface NativeApp {
   copyText?: (text: string) => void;
   shareText?: (text: string) => void;
   saveFile?: (base64: string, name: string, mime: string, share: boolean) => void;
+  /** Полноэкранное кино: держим альбомную ориентацию. */
+  setLandscape?: (on: boolean) => void;
+  playFeedback?: (kind: 'heart' | 'incoming' | 'outgoing') => void;
+  stopRingtone?: () => void;
 }
 
 export const nativeApp = (): NativeApp | null => {

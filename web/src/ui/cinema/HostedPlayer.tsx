@@ -68,10 +68,20 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
 
   useEffect(() => {
     if (!src) return;
+    const el = video.current;
+    if (!el) return;
     setLoading(true);
     setReady(false);
-    const el = video.current;
-    if (el) el.load();
+    setError('');
+    el.src = src;
+    el.load();
+    const loadTimer = window.setTimeout(() => {
+      setLoading((l) => {
+        if (l) setError('Фильм долго открывается. Проверьте сеть или попробуйте MP4.');
+        return false;
+      });
+    }, 120_000);
+    return () => window.clearTimeout(loadTimer);
   }, [src]);
 
   useEffect(() => {
@@ -161,7 +171,15 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
         preload="auto"
         onLoadedMetadata={(e) => {
           const d = e.currentTarget.duration;
-          if (Number.isFinite(d)) setDuration(d);
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
+        onLoadedData={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+          setLoading(false);
+          setReady(true);
+        }}
+        onCanPlay={() => {
           setLoading(false);
           setReady(true);
         }}
@@ -170,7 +188,12 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
           setError('Фильм не открылся. Лучше MP4: этот формат не везде поддерживается.');
         }}
       />
-      <button type="button" className="player-video-hit" aria-label="Пауза или воспроизведение" onClick={onVideoTap} />
+      <button
+        type="button"
+        className={`player-video-hit ${ui ? 'under-osd' : ''}`}
+        aria-label="Пауза или воспроизведение"
+        onClick={onVideoTap}
+      />
       {loading && !error && src && <div className="player-hint player-hint-float">Загружаем фильм…</div>}
       {needTap && !error && ui && <div className="player-hint player-hint-float">Нажмите ▶ на панели</div>}
       {error && <div className="player-error">{error}</div>}
@@ -207,6 +230,7 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
             className="player-osd-btn main"
             disabled={stalled}
             onClick={() => {
+              noteFilmGesture();
               bumpUi();
               void toggleFilm();
             }}

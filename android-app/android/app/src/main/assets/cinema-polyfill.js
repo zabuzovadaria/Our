@@ -67,6 +67,11 @@
     var players = document.querySelectorAll('.player');
     for (var i = 0; i < players.length; i++) {
       var player = players[i];
+      if (player.querySelector('.player-hosted')) {
+        var old = player.querySelector('.player-recs');
+        if (old) old.remove();
+        continue;
+      }
       if (player.querySelector('.player-error')) continue;
       var block = player.querySelector('.player-recs');
       if (!block) {

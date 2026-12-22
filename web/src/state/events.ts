@@ -161,7 +161,10 @@ export function initEvents(): void {
   window.addEventListener('online', () => socket.nudge());
   // Телефон сам сказал, что сети нет: не ждём, пока соединение заметит это.
   window.addEventListener('offline', () => socket.drop());
-  window.addEventListener('pointerdown', unlockAudio, { passive: true });
+  const prime = () => unlockAudio();
+  window.addEventListener('pointerdown', prime, { passive: true });
+  window.addEventListener('touchstart', prime, { passive: true });
+  window.addEventListener('click', prime, { passive: true });
 
   // Чат оказался на экране: отмечаем сообщения прочитанными.
   useApp.subscribe((s, prev) => {

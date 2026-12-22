@@ -101,8 +101,30 @@ export function cinemaFilmStreamUrl(filmId: string): string {
 
 /** Ссылка с подписью: в WebView <video> не всегда шлёт cookies на Range-запросы. */
 export async function cinemaFilmPlaySrc(filmId: string): Promise<string> {
-  const { src } = await api<{ src: string }>('GET', `/api/cinema/films/${filmId}/play`);
-  return src;
+  const ctrl = new AbortController();
+  const timer = window.setTimeout(() => ctrl.abort(), 45_000);
+  try {
+    const h: Record<string, string> = { 'X-Our': '1' };
+    const res = await fetch(`/api/cinema/films/${filmId}/play`, {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: h,
+      signal: ctrl.signal,
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: string; message?: string } | null;
+      throw new ApiError(res.status, data?.error ?? 'server', data?.message ?? 'Не удалось открыть фильм');
+    }
+    const { src } = (await res.json()) as { src: string };
+    return src;
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') {
+      throw new ApiError(0, 'timeout', 'Сервер долго не отвечает. Проверьте сеть');
+    }
+    throw e;
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 /** Удаляет файл фильма с сервера (только для вашей пары). */
