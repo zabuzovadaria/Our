@@ -1,5 +1,6 @@
 // «Сердечко»: одно касание или пульс, пока палец на кнопке.
-import { HEART_BEAT, HEART_TAP, heartSound, vibrate } from '../lib/feedback.ts';
+import { HEART_BEAT, HEART_TAP, heartHaptic, vibrate } from '../lib/feedback.ts';
+import { isNativeApp } from '../lib/native.ts';
 import { canVibrate } from '../lib/platform.ts';
 import { socket } from '../lib/socket.ts';
 import { sendHeart } from './chat.ts';
@@ -15,11 +16,10 @@ let spawn: Spawn = () => {};
 /** Слой с летящими сердцами подключается сюда. */
 export const setHeartLayer = (fn: Spawn): void => void (spawn = fn);
 
-/** Отклик у получателя: вибрация на Android, короткий звук там, где вибрации нет. */
+/** Отклик у получателя. */
 function feel(pattern: number[]): void {
   const s = app().settings;
-  if (canVibrate() && s.vibration) vibrate(pattern);
-  else if (s.heartSound) heartSound();
+  heartHaptic(pattern, { sound: s.heartSound, vibration: s.vibration });
 }
 
 export function receiveHeart(n: number): void {
@@ -49,7 +49,8 @@ export function receivePulse(on: boolean): void {
 /** Короткое нажатие: одно сердечко. */
 export function tapHeart(): void {
   spawn(4);
-  if (canVibrate() && app().settings.vibration) vibrate(15);
+  const s = app().settings;
+  heartHaptic(isNativeApp() ? HEART_TAP : [40, 60, 40], { sound: s.heartSound, vibration: s.vibration });
   void sendHeart(1, false);
 }
 
@@ -69,7 +70,7 @@ export function startPulse(onAutoStop: () => void): void {
   const beat = () => {
     beats++;
     spawn(2);
-    if (canVibrate() && app().settings.vibration) vibrate(20);
+    if (app().settings.vibration && canVibrate()) vibrate(isNativeApp() ? 50 : 20);
   };
   beat();
   myTimer = window.setInterval(beat, BEAT_MS);

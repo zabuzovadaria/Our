@@ -26,6 +26,7 @@ class Socket {
   private wanted = false;
   private rid = 0;
   private attempt = 0;
+  private pingMiss = 0;
   private retryTimer = 0;
   private pingTimer = 0;
   private pending = new Map<number, Pending>();
@@ -38,6 +39,17 @@ class Socket {
 
   get open(): boolean {
     return this.ws?.readyState === WebSocket.OPEN;
+  }
+
+  /** Ждём переподключение после обрыва (сеть при этом может быть). */
+  get reconnecting(): boolean {
+    return this.wanted && !this.open;
+  }
+
+  private bumpLive(): void {
+    if (!this.open) return;
+    this.pingMiss = 0;
+    for (const fn of this.statusListeners) fn(true);
   }
 
   serverNow(): number {
@@ -114,8 +126,8 @@ class Socket {
     if (ws) {
       // Соединение числится открытым, но после сна телефона оно могло умереть: проверяем.
       if (ws.readyState !== WebSocket.OPEN) return;
-      this.request({ t: 'ping' }, 5000).catch((e) => {
-        if (e instanceof SocketError && e.code === 'timeout' && this.ws === ws) this.drop();
+      this.request({ t: 'ping' }, 8000).catch((e) => {
+        if (e instanceof SocketError && e.code === 'timeout' && this.ws === ws) this.onPingMiss(ws);
       });
       return;
     }
@@ -133,22 +145,25 @@ class Socket {
     ws.onopen = () => {
       opened = true;
       this.attempt = 0;
+      this.pingMiss = 0;
       for (const fn of this.statusListeners) fn(true);
       // Проверяем, что сервер отвечает. Молчание дольше восьми секунд значит, что связи нет.
       clearInterval(this.pingTimer);
       this.pingTimer = window.setInterval(() => {
         if (this.ws !== ws || document.visibilityState !== 'visible') return;
-        this.request<{ serverTime: number }>({ t: 'ping' }, 8000).then(
+        this.request<{ serverTime: number }>({ t: 'ping' }, 12_000).then(
           (r) => {
+            this.pingMiss = 0;
             if (typeof r?.serverTime === 'number') this.clockOffset = r.serverTime - Date.now();
           },
           (e) => {
-            if (e instanceof SocketError && e.code === 'timeout' && this.ws === ws) this.drop();
+            if (e instanceof SocketError && e.code === 'timeout' && this.ws === ws) this.onPingMiss(ws);
           },
         );
-      }, 20_000);
+      }, 25_000);
     };
     ws.onmessage = (e) => {
+      this.bumpLive();
       let ev: ServerEvent;
       try {
         ev = JSON.parse(e.data as string) as ServerEvent;
@@ -168,6 +183,16 @@ class Socket {
       for (const fn of this.listeners) fn(ev);
     };
     ws.onclose = () => this.closed(ws, opened);
+  }
+
+  private onPingMiss(ws: WebSocket): void {
+    if (this.ws !== ws) return;
+    this.pingMiss++;
+    // Один таймаут на слабой сети не рвём сокет — иначе «нет сети» при живом чате.
+    if (this.pingMiss >= 2) {
+      this.pingMiss = 0;
+      this.drop();
+    }
   }
 
   /** Команда без ответа. Если соединения нет, она просто не уходит. */

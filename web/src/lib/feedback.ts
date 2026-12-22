@@ -62,6 +62,26 @@ export function heartSound(): void {
   tone(165, 0.17, 0.22, 0.13);
 }
 
+/** Сердечко: в APK звук и вибрация независимы (как в мессенджерах), не «или-или». */
+export function heartHaptic(
+  pattern: number[],
+  opts: { sound: boolean; vibration: boolean },
+): void {
+  unlockAudio();
+  if (isNativeApp()) {
+    if (opts.sound) {
+      if (!nativeFeedback('heart')) {
+        tone(196, 0, 0.16, 0.16);
+        tone(165, 0.17, 0.22, 0.13);
+      }
+    }
+    if (opts.vibration && canVibrate()) vibrate(pattern);
+    return;
+  }
+  if (canVibrate() && opts.vibration) vibrate(pattern);
+  else if (opts.sound) heartSound();
+}
+
 export function vibrate(pattern: number | number[]): void {
   const shim = (window as Window & { __mezhduVibrate?: (p: number | number[]) => boolean }).__mezhduVibrate;
   if (shim?.(pattern)) return;

@@ -9,6 +9,7 @@ import './styles/settings.css';
 import './styles/attach.css';
 import './styles/wallpapers.css';
 import './styles/motion.css';
+import './styles/apk.css';
 import { isNativeApp } from './lib/native.ts';
 import { syncPush } from './lib/push.ts';
 import { bindViewport } from './lib/viewport.ts';

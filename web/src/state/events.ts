@@ -1,7 +1,7 @@
 // Разводит события сервера по частям приложения и следит за сетью и видимостью экрана.
 import type { ServerEvent } from '../../../shared/types.ts';
 import { unlockAudio } from '../lib/feedback.ts';
-import { nativeApp } from '../lib/native.ts';
+import { nativeApp, isNativeApp } from '../lib/native.ts';
 import { socket } from '../lib/socket.ts';
 import { removeCustomWallpaper } from '../lib/wallpapers.ts';
 import { handleCallEvent, resetCall, reviveMedia, syncCallOnHello, useCall } from './call.ts';
@@ -20,6 +20,7 @@ function reportVisibility(): void {
 }
 
 function handle(ev: ServerEvent): void {
+  if (socket.open && !app().connected) setApp({ connected: true });
   switch (ev.t) {
     case 'hello': {
       const partner = app().partner;
@@ -159,8 +160,16 @@ export function initEvents(): void {
   window.addEventListener('pageshow', backToApp);
   window.addEventListener('focus', backToApp);
   window.addEventListener('online', () => socket.nudge());
-  // Телефон сам сказал, что сети нет: не ждём, пока соединение заметит это.
-  window.addEventListener('offline', () => socket.drop());
+  // В WebView Android «offline» часто ложный при рабочей сети — не рвём сокет.
+  window.addEventListener('offline', () => {
+    if (isNativeApp()) socket.nudge();
+    else socket.drop();
+  });
+  // Подстраховка: флаг connected не должен расходиться с реальным сокетом.
+  window.setInterval(() => {
+    if (socket.open && !app().connected) setApp({ connected: true });
+    else if (!socket.open && app().connected && socket.reconnecting) setApp({ connected: false });
+  }, 2000);
   const prime = () => unlockAudio();
   window.addEventListener('pointerdown', prime, { passive: true });
   window.addEventListener('touchstart', prime, { passive: true });

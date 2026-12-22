@@ -1,5 +1,6 @@
 // Кнопка «Сердечко»: касание — одно, удержание — пульс до 8 секунд.
 import { useEffect, useRef, useState } from 'react';
+import { socket } from '../lib/socket.ts';
 import { startPulse, stopPulse, tapHeart } from '../state/hearts.ts';
 import { toast, useApp } from '../state/store.ts';
 import { IconHeart } from './icons.tsx';
@@ -8,6 +9,7 @@ const HOLD_MS = 320;
 
 export function HeartButton({ className = '' }: { className?: string }) {
   const connected = useApp((s) => s.connected);
+  const live = connected || socket.open;
   const [held, setHeld] = useState(false);
   const [bump, setBump] = useState(0);
   const timer = useRef(0);
@@ -49,7 +51,7 @@ export function HeartButton({ className = '' }: { className?: string }) {
         down.current = true;
         timer.current = window.setTimeout(() => {
           timer.current = 0;
-          if (!connected) {
+          if (!live) {
             down.current = false;
             toast('Нет сети. Пульс дойдёт только при живой связи');
             return;

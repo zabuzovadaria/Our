@@ -13,7 +13,8 @@ import {
   useWallpaper,
 } from '../../lib/wallpapers.ts';
 import { isNativeApp } from '../../lib/native.ts';
-import { vibrate } from '../../lib/feedback.ts';
+import { socket } from '../../lib/socket.ts';
+import { heartSound, vibrate } from '../../lib/feedback.ts';
 import { canVibrate, isIOS } from '../../lib/platform.ts';
 import { type PushState, disablePush, enablePush, pushState } from '../../lib/push.ts';
 import { devicePrefs, mediaErrorText } from '../../state/call.ts';
@@ -29,7 +30,7 @@ import {
 } from '../../state/session.ts';
 import { type SettingsPage, errorText, setApp, toast, useApp } from '../../state/store.ts';
 import { Slider } from '../cinema/CinemaScreen.tsx';
-import { Avatar, Confirm, Dialog, Toggle, TopBar, copyText } from '../common.tsx';
+import { Avatar, Confirm, Dialog, Toggle, TopBar, copyText, useTicker } from '../common.tsx';
 import {
   IconBell,
   IconChevron,
@@ -177,6 +178,9 @@ function Pair() {
   const online = useApp((s) => s.partnerOnline);
   const pair = useApp((s) => s.pair);
   const connected = useApp((s) => s.connected);
+  useTicker(2000);
+  const live = connected || socket.open;
+  const linkHint = live ? 'Есть' : navigator.onLine ? 'Подключаемся…' : 'Нет сети';
   const [confirm, setConfirm] = useState(false);
   return (
     <>
@@ -188,7 +192,7 @@ function Pair() {
         </div>
       </div>
       <div className="set-group">
-        <Row label="Связь с сервером" hint={connected ? 'Есть' : 'Нет сети'} />
+        <Row label="Связь с сервером" hint={linkHint} />
         {pair && <Row label="Пара создана" hint={dayLabel(pair.createdAt)} />}
       </div>
       <button type="button" className="btn danger block" onClick={() => setConfirm(true)}>
@@ -400,8 +404,18 @@ function Sound() {
             }}
           />
         </Row>
-        <Row label="Звук сердечка" hint="Короткое «тук-тук», когда вибрации нет">
-          <Toggle label="Звук сердечка" checked={settings.heartSound} onChange={(v) => save({ heartSound: v })} />
+        <Row
+          label="Звук сердечка"
+          hint={canVibrate() ? 'Короткое «тук-тук» при сердечке' : 'Когда вибрации на этом телефоне нет'}
+        >
+          <Toggle
+            label="Звук сердечка"
+            checked={settings.heartSound}
+            onChange={(v) => {
+              save({ heartSound: v });
+              if (v) heartSound();
+            }}
+          />
         </Row>
       </div>
     </>

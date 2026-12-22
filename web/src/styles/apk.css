@@ -1,0 +1,59 @@
+/* Оболочка APK: adjustResize ужимает WebView — шапка и вкладки на месте, лента между ними. */
+html.android-apk,
+html.android-apk body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html.android-apk .shell {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  height: 100%;
+  top: 0 !important;
+  bottom: 0 !important;
+  padding-bottom: 0 !important;
+  transform: none !important;
+}
+
+html.android-apk.keyboard .shell,
+html.android-apk.mezhdu-keyboard .shell {
+  top: 0 !important;
+  bottom: 0 !important;
+  height: 100% !important;
+  padding-bottom: 0 !important;
+}
+
+html.android-apk .pane {
+  flex: 1;
+  min-height: 0;
+}
+
+html.android-apk .screen.chat {
+  flex: 1;
+  min-height: 0;
+}
+
+html.android-apk .screen.chat .chat-head,
+html.android-apk .screen.chat .net-bar,
+html.android-apk .screen.chat .push-prompt,
+html.android-apk .composer,
+html.android-apk .tabs {
+  flex: none;
+}
+
+html.android-apk .screen.chat .list-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+html.android-apk .screen.chat .list-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}

@@ -98,6 +98,10 @@ public class MainActivity extends BridgeActivity {
         cinemaPolyfill = readAsset("cinema-polyfill.js");
         keyboardPolyfill = readAsset("keyboard-polyfill.js");
         enableEdgeToEdge();
+        getWindow()
+            .setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN
+            );
         notifyEnabled = getSharedPreferences("our", MODE_PRIVATE).getBoolean("notify", true);
         createChannels();
         WebView webView = getBridge().getWebView();
@@ -225,8 +229,10 @@ public class MainActivity extends BridgeActivity {
                 Math.max(Math.max(Math.max(bars.bottom, nav.bottom), navAll.bottom), 0) / density
             );
             int imeBottom = Math.round(Math.max(ime.bottom, 0) / density);
-            boolean keyboard = insets.isVisible(WindowInsetsCompat.Type.ime()) && imeBottom > 0;
+            boolean keyboard = insets.isVisible(WindowInsetsCompat.Type.ime()) && ime.bottom > 0;
             insetBottom = keyboard ? imeBottom : navBottom;
+            /* Как в мессенджерах: клавиатура ужимает WebView; доп. padding не добавляем — иначе двойной сдвиг. */
+            webView.setPadding(0, 0, 0, 0);
             pushInsets(webView, navBottom, imeBottom, keyboard);
             return insets;
         });
@@ -352,8 +358,9 @@ public class MainActivity extends BridgeActivity {
 
     private void playFeedbackTone(String kind) {
         if ("heart".equals(kind)) {
-            playTone(AudioManager.STREAM_NOTIFICATION, ToneGenerator.TONE_PROP_ACK, 90);
-            mainHandler.postDelayed(() -> playTone(AudioManager.STREAM_NOTIFICATION, ToneGenerator.TONE_PROP_BEEP, 110), 150);
+            // STREAM_MUSIC слышно при открытом чате; notification часто приглушён.
+            playTone(AudioManager.STREAM_MUSIC, ToneGenerator.TONE_PROP_ACK, 130);
+            mainHandler.postDelayed(() -> playTone(AudioManager.STREAM_MUSIC, ToneGenerator.TONE_PROP_BEEP, 150), 165);
         } else if ("incoming".equals(kind)) {
             try {
                 if (incomingRing == null) {
@@ -417,9 +424,15 @@ public class MainActivity extends BridgeActivity {
             ArrayList<Long> parts = new ArrayList<>();
             if (raw.trim().startsWith("[")) {
                 JSONArray arr = new JSONArray(raw);
-                for (int i = 0; i < arr.length(); i++) parts.add(Math.max(0, (long) arr.getDouble(i)));
+                for (int i = 0; i < arr.length(); i++) {
+                    long ms = Math.max(0, (long) arr.getDouble(i));
+                    if (ms > 0 && ms < 35) ms = 35;
+                    parts.add(ms);
+                }
             } else {
-                parts.add(Math.max(0, Long.parseLong(raw.trim())));
+                long ms = Math.max(0, Long.parseLong(raw.trim()));
+                if (ms > 0 && ms < 35) ms = 35;
+                parts.add(ms);
             }
             if (parts.isEmpty() || (parts.size() == 1 && parts.get(0) == 0)) return null;
             long[] timings = new long[parts.size() + 1];

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { lastSeenLabel } from '../../lib/format.ts';
+import { socket } from '../../lib/socket.ts';
 import { type PushState, enablePush, pushAsked, pushState, rememberPushAsked } from '../../lib/push.ts';
 import { startCall, useCall } from '../../state/call.ts';
 import { useChat } from '../../state/chat.ts';
@@ -16,14 +17,18 @@ function Header() {
   const connected = useApp((s) => s.connected);
   const busy = useCall((s) => s.phase !== 'idle');
   useTicker(30_000);
+  useTicker(2000);
 
+  const live = connected || socket.open;
+  const netUp = typeof navigator === 'undefined' ? true : navigator.onLine;
   const status = typing ? 'печатает…' : online ? 'в сети' : lastSeenLabel(partner?.lastSeen ?? null);
+  const linkLabel = live ? status : netUp ? 'подключаемся…' : 'нет сети';
   return (
     <header className="topbar chat-head">
       <Avatar user={partner} size={40} />
       <div className="chat-who">
         <b>{partner?.name ?? ''}</b>
-        <span className={typing || online ? 'on' : ''}>{connected ? status : 'нет сети'}</span>
+        <span className={typing || online ? 'on' : ''}>{linkLabel}</span>
       </div>
       <button
         type="button"
@@ -92,11 +97,17 @@ function PushPrompt() {
 }
 
 export function ChatScreen({ visible, compact = false }: { visible: boolean; compact?: boolean }) {
+  useTicker(2000);
   const connected = useApp((s) => s.connected);
+  const live = connected || socket.open;
+  const netUp = typeof navigator === 'undefined' ? true : navigator.onLine;
+  const showNetBar = !live && netUp && socket.reconnecting;
+  const showOfflineBar = !live && !netUp;
   return (
     <div className={`screen chat ${compact ? 'compact' : ''}`}>
       {!compact && <Header />}
-      {!connected && <div className="net-bar">Нет сети. Сообщения уйдут, когда связь вернётся</div>}
+      {showNetBar && <div className="net-bar">Связь с сервером… Сообщения могут идти с задержкой</div>}
+      {showOfflineBar && <div className="net-bar">Нет сети. Сообщения уйдут, когда связь вернётся</div>}
       <MessageList visible={visible} />
       {!compact && <PushPrompt />}
       <Composer />
