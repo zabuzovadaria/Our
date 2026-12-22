@@ -173,11 +173,11 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
     if (!row || row.pair_id !== req.session.pairId || !row.ready) {
       throw new HttpError(404, 'film_gone', 'Фильм не найден');
     }
-    const t = signCinemaStreamToken(id, req.session.pairId);
-    return { src: `/api/cinema/films/${id}/stream?t=${encodeURIComponent(t)}` };
+    const ticket = signCinemaStreamToken(id, req.session.pairId);
+    return { src: `/api/cinema/films/${id}/stream?ticket=${ticket}` };
   });
 
-  app.get<{ Params: { id: string }; Querystring: { t?: string } }>(
+  app.get<{ Params: { id: string }; Querystring: { ticket?: string; t?: string } }>(
     '/api/cinema/films/:id/stream',
     async (req, reply) => {
     const id = req.params.id;

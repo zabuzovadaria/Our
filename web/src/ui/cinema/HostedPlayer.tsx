@@ -29,7 +29,8 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
   const [time, setTime] = useState(0);
   const [ui, setUi] = useState(true);
   const [src, setSrc] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [reloadNonce, setReloadNonce] = useState(0);
+  const opened = useRef(false);
   const volume = useCinema((s) => s.filmVolume);
   const status = useCinema((s) => s.room?.status);
   const stalled = useCinema((s) => s.stalled);
@@ -41,9 +42,15 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
     hideTimer.current = window.setTimeout(() => setUi(false), 3200);
   };
 
+  const markOpened = () => {
+    if (opened.current) return;
+    opened.current = true;
+    setReady(true);
+  };
+
   useEffect(() => {
     let dead = false;
-    setLoading(true);
+    opened.current = false;
     setReady(false);
     setError('');
     setDuration(0);
@@ -54,33 +61,24 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
         if (!dead) setSrc(url);
       })
       .catch((e) => {
-        if (!dead) {
-          setLoading(false);
-          setError(errorText(e, 'Фильм не открылся. Проверьте сеть или попросите загрузить снова.'));
-        }
+        if (!dead) setError(errorText(e, 'Фильм не открылся. Проверьте сеть или попросите загрузить снова.'));
       });
     bumpUi();
     return () => {
       dead = true;
       window.clearTimeout(hideTimer.current);
     };
-  }, [link.filmId]);
+  }, [link.filmId, reloadNonce]);
 
   useEffect(() => {
     if (!src) return;
-    const el = video.current;
-    if (!el) return;
-    setLoading(true);
+    opened.current = false;
     setReady(false);
-    setError('');
-    el.src = src;
-    el.load();
     const loadTimer = window.setTimeout(() => {
-      setLoading((l) => {
-        if (l) setError('Фильм долго открывается. Проверьте сеть или попробуйте MP4.');
-        return false;
-      });
-    }, 120_000);
+      if (!opened.current) {
+        setError('Фильм долго открывается. Лучше MP4 (H.264). Нажмите «Повторить» или попросите перезагрузить файл.');
+      }
+    }, 35_000);
     return () => window.clearTimeout(loadTimer);
   }, [src]);
 
@@ -176,16 +174,17 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
         onLoadedData={(e) => {
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setDuration(d);
-          setLoading(false);
-          setReady(true);
+          markOpened();
         }}
-        onCanPlay={() => {
-          setLoading(false);
-          setReady(true);
+        onCanPlay={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+          markOpened();
         }}
-        onError={() => {
-          setLoading(false);
-          setError('Фильм не открылся. Лучше MP4: этот формат не везде поддерживается.');
+        onError={(e) => {
+          const code = e.currentTarget.error?.code;
+          if (code === 4) setError('Этот формат не поддерживается. Загрузите MP4 (H.264).');
+          else setError('Фильм не открылся. Нажмите «Повторить» или проверьте сеть.');
         }}
       />
       <button
@@ -194,9 +193,16 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
         aria-label="Пауза или воспроизведение"
         onClick={onVideoTap}
       />
-      {loading && !error && src && <div className="player-hint player-hint-float">Загружаем фильм…</div>}
+      {!error && !ready && <div className="player-hint player-hint-float">{src ? 'Загружаем фильм…' : 'Подключаем к серверу…'}</div>}
       {needTap && !error && ui && <div className="player-hint player-hint-float">Нажмите ▶ на панели</div>}
-      {error && <div className="player-error">{error}</div>}
+      {error && (
+        <div className="player-error">
+          {error}
+          <button type="button" className="btn primary" style={{ marginTop: 12 }} onClick={() => setReloadNonce((n) => n + 1)}>
+            Повторить
+          </button>
+        </div>
+      )}
       <div
         className={`player-osd ${ui ? 'show' : ''}`}
         onPointerDown={(e) => e.stopPropagation()}

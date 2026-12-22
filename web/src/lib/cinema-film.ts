@@ -116,6 +116,20 @@ export async function cinemaFilmPlaySrc(filmId: string): Promise<string> {
       throw new ApiError(res.status, data?.error ?? 'server', data?.message ?? 'Не удалось открыть фильм');
     }
     const { src } = (await res.json()) as { src: string };
+    const probe = await fetch(src, {
+      method: 'GET',
+      credentials: 'omit',
+      headers: { Range: 'bytes=0-1', 'X-Our': '1' },
+      signal: ctrl.signal,
+    });
+    if (!probe.ok) {
+      const data = (await probe.json().catch(() => null)) as { error?: string; message?: string } | null;
+      throw new ApiError(
+        probe.status,
+        data?.error ?? 'film_gone',
+        data?.message ?? 'Фильм недоступен на этом устройстве. Обновите страницу или откройте кино заново.',
+      );
+    }
     return src;
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') {
