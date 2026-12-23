@@ -36,6 +36,10 @@ function parseFilmMime(name: string, mime: string): string {
   throw new HttpError(400, 'bad_film', 'Нужен видеофайл: MP4, WebM, MOV или MKV');
 }
 
+function filmVisible(filmPairId: string, viewerPairId: string): boolean {
+  return config.cinemaShareAllFilms || filmPairId === viewerPairId;
+}
+
 function parseRange(header: string | undefined, size: number): { start: number; end: number } | null {
   if (!header || !header.startsWith('bytes=')) return null;
   const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
@@ -60,20 +64,51 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
   const chunkLimit = limits.cinemaFilmChunkBytes + 64 * 1024;
 
   app.get('/api/cinema/films', auth, async (req) => {
-    const rows = await ctx.db.query<{ id: string; name: string; mime: string; size: number; created_at: number }>(
-      `select id, name, mime, size, created_at from cinema_films
-       where pair_id = $1 and ready = true
-       order by created_at desc
-       limit 12`,
-      [req.session.pairId],
-    );
+    const shareAll = config.cinemaShareAllFilms;
+    const rows = shareAll
+      ? await ctx.db.query<{
+          id: string;
+          name: string;
+          mime: string;
+          size: number;
+          created_at: number;
+          pair_id: string;
+          uploader: string | null;
+        }>(
+          `select f.id, f.name, f.mime, f.size, f.created_at, f.pair_id, u.name as uploader
+           from cinema_films f
+           left join users u on u.id = f.uploader_id
+           where f.ready = true
+           order by f.created_at desc
+           limit 200`,
+        )
+      : await ctx.db.query<{
+          id: string;
+          name: string;
+          mime: string;
+          size: number;
+          created_at: number;
+          pair_id: string;
+          uploader: string | null;
+        }>(
+          `select f.id, f.name, f.mime, f.size, f.created_at, f.pair_id, u.name as uploader
+           from cinema_films f
+           left join users u on u.id = f.uploader_id
+           where f.pair_id = $1 and f.ready = true
+           order by f.created_at desc
+           limit 12`,
+          [req.session.pairId],
+        );
     return {
+      shared: shareAll,
       films: rows.map((r) => ({
         id: r.id,
         name: r.name,
         mime: r.mime,
         size: r.size,
         createdAt: r.created_at,
+        own: r.pair_id === req.session.pairId,
+        uploader: r.uploader ?? '',
       })),
     };
   });
@@ -170,7 +205,7 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
       [id],
     );
     const row = rows[0];
-    if (!row || row.pair_id !== req.session.pairId || !row.ready) {
+    if (!row || !filmVisible(row.pair_id, req.session.pairId) || !row.ready) {
       throw new HttpError(404, 'film_gone', 'Фильм не найден');
     }
     const ticket = signCinemaStreamToken(id, req.session.pairId);
@@ -189,7 +224,7 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
       [id],
     );
     const row = rows[0];
-    if (!row || row.pair_id !== pairId || !row.ready) {
+    if (!row || !filmVisible(row.pair_id, pairId) || !row.ready) {
       throw new HttpError(404, 'film_gone', 'Фильм не найден');
     }
     const file = cinemaFilmPath(id);
@@ -234,7 +269,7 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
       [id],
     );
     const row = rows[0];
-    if (!row || row.pair_id !== req.session.pairId) throw new HttpError(404, 'film_gone', 'Фильм не найден');
-    return { id, name: row.name, mime: row.mime, size: row.size, ready: row.ready };
+    if (!row || !filmVisible(row.pair_id, req.session.pairId)) throw new HttpError(404, 'film_gone', 'Фильм не найден');
+    return { id, name: row.name, mime: row.mime, size: row.size, ready: row.ready, own: row.pair_id === req.session.pairId };
   });
 }

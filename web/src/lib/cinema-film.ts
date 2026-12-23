@@ -8,12 +8,19 @@ export type CinemaFilmItem = {
   mime: string;
   size: number;
   createdAt: number;
+  own?: boolean;
+  uploader?: string;
 };
 
-/** Готовые фильмы пары на сервере (переживают выход и перезаход). */
-export async function listCinemaFilms(): Promise<CinemaFilmItem[]> {
-  const { films } = await api<{ films: CinemaFilmItem[] }>('GET', '/api/cinema/films');
-  return films;
+export type CinemaFilmList = {
+  films: CinemaFilmItem[];
+  shared: boolean;
+};
+
+/** Готовые фильмы на сервере. Пока shared — видны загрузки всех аккаунтов. */
+export async function listCinemaFilms(): Promise<CinemaFilmList> {
+  const data = await api<{ films: CinemaFilmItem[]; shared?: boolean }>('GET', '/api/cinema/films');
+  return { films: data.films, shared: !!data.shared };
 }
 
 const CHUNK = 4 * 1024 * 1024;

@@ -129,18 +129,29 @@ function LinkForm({ compact = false }: { compact?: boolean }) {
 
 function SavedFilms() {
   const [films, setFilms] = useState<CinemaFilmItem[]>([]);
+  const [shared, setShared] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   useEffect(() => {
     void listCinemaFilms()
-      .then(setFilms)
-      .catch(() => setFilms([]));
+      .then((data) => {
+        setFilms(data.films);
+        setShared(data.shared);
+      })
+      .catch(() => {
+        setFilms([]);
+        setShared(false);
+      });
   }, []);
 
   if (!films.length) return null;
 
   return (
     <div className="cinema-saved">
-      <p className="muted small center">На сервере уже есть фильм — можно смотреть снова без загрузки</p>
+      <p className="muted small center">
+        {shared
+          ? 'Все загруженные фильмы на сервере — можно выбрать любой'
+          : 'На сервере уже есть фильм — можно смотреть снова без загрузки'}
+      </p>
       <ul className="cinema-saved-list">
         {films.map((f) => (
           <li key={f.id}>
@@ -155,7 +166,11 @@ function SavedFilms() {
               }}
             >
               <span className="cinema-saved-name">{f.name}</span>
-              <span className="muted small">{fileSize(f.size)}</span>
+              <span className="muted small">
+                {fileSize(f.size)}
+                {shared && f.uploader ? ` · ${f.uploader}` : ''}
+                {shared && f.own === false ? ' · чужой аккаунт' : ''}
+              </span>
             </button>
           </li>
         ))}
@@ -398,6 +413,7 @@ function Watching({ room }: { room: Room }) {
   const [confirmDeleteFilm, setConfirmDeleteFilm] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [vkManual, setVkManual] = useState(false);
+  const [filmOwn, setFilmOwn] = useState(true);
   const isHost = room.host === me?.id;
   const filmId = cinemaFilmIdFromRoom(room);
   const vk = room.link?.source === 'vk';
@@ -405,6 +421,18 @@ function Watching({ room }: { room: Room }) {
 
   useEffect(() => setAnother(false), [room.url]);
   useEffect(() => setVkManual(false), [room.url]);
+  useEffect(() => {
+    if (!filmId) {
+      setFilmOwn(true);
+      return;
+    }
+    void listCinemaFilms()
+      .then((data) => {
+        const item = data.films.find((f) => f.id === filmId);
+        setFilmOwn(item ? item.own !== false : true);
+      })
+      .catch(() => setFilmOwn(true));
+  }, [filmId]);
 
   const player = (
     <div className={`player ${file ? 'player-file' : ''}`}>
@@ -492,7 +520,7 @@ function Watching({ room }: { room: Room }) {
               {cinemaLinksEnabled ? 'Другое видео' : 'Другой фильм'}
             </button>
           )}
-          {file && (
+          {file && filmOwn && (
             <button type="button" className="btn danger block" disabled={deleteBusy} onClick={() => setConfirmDeleteFilm(true)}>
               <IconTrash size={20} />
               Удалить фильм с сервера

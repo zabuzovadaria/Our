@@ -30,6 +30,8 @@ export const config = {
   turnUrls: list(env.TURN_URLS),
   turnSecret: env.TURN_SECRET ?? '',
   logLevel: env.LOG_LEVEL ?? (production ? 'info' : 'warn'),
+  /** Временно: любой вошедший видит и смотрит все загруженные фильмы. Потом выключить. */
+  cinemaShareAllFilms: env.CINEMA_SHARE_ALL_FILMS ? env.CINEMA_SHARE_ALL_FILMS !== '0' : true,
 };
 
 export const limits = {
