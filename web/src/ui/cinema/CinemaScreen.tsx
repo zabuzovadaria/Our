@@ -1,7 +1,7 @@
 // Вкладка «Кино»: ссылка, приглашение, плеер и разговор рядом.
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { fileSize } from '../../lib/attach.ts';
-import { deleteCinemaFilm, listCinemaFilms, type CinemaFilmItem } from '../../lib/cinema-film.ts';
+import { cinemaFilmIdFromRoom, deleteCinemaFilm, listCinemaFilms, type CinemaFilmItem } from '../../lib/cinema-film.ts';
 import { shortUrl } from '../../lib/links.ts';
 import { socket } from '../../lib/socket.ts';
 import { hangup, setVoiceVolume, startCall, toggleCam, toggleMic, useCall } from '../../state/call.ts';
@@ -399,8 +399,9 @@ function Watching({ room }: { room: Room }) {
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [vkManual, setVkManual] = useState(false);
   const isHost = room.host === me?.id;
-  const vk = room.link.source === 'vk';
-  const file = room.link.source === 'file';
+  const filmId = cinemaFilmIdFromRoom(room);
+  const vk = room.link?.source === 'vk';
+  const file = room.link?.source === 'file' || !!filmId;
 
   useEffect(() => setAnother(false), [room.url]);
   useEffect(() => setVkManual(false), [room.url]);
@@ -411,8 +412,10 @@ function Watching({ room }: { room: Room }) {
         <YouTubePlayer link={room.link} />
       ) : room.link.source === 'vk' ? (
         <VkPlayer link={room.link} onManual={setVkManual} />
+      ) : filmId ? (
+        <HostedPlayer filmId={filmId} />
       ) : (
-        <HostedPlayer link={room.link} />
+        <div className="player-error">Фильм не открылся. Попросите открыть кино заново.</div>
       )}
       {countdownAt && vkManual && <Countdown at={countdownAt} isHost={isHost} />}
       {stalled && <div className="player-stall">Связь прервалась. Фильм на паузе</div>}
@@ -549,17 +552,17 @@ function Watching({ room }: { room: Room }) {
           onConfirm={() => leaveCinema(true)}
         />
       )}
-      {confirmDeleteFilm && file && room.link.source === 'file' && (
+      {confirmDeleteFilm && file && filmId && (
         <Confirm
           title="Удалить фильм?"
           text="Файл сотрётся с сервера безвозвратно. Потом можно загрузить другой. Кино закроется у обоих."
           action="Удалить"
           onClose={() => setConfirmDeleteFilm(false)}
           onConfirm={async () => {
-            if (room.link.source !== 'file') return;
+            if (!filmId) return;
             setDeleteBusy(true);
             try {
-              await deleteCinemaFilm(room.link.filmId);
+              await deleteCinemaFilm(filmId);
               setConfirmDeleteFilm(false);
               leaveCinema(true);
               toast('Фильм удалён. Можно загрузить новый');
@@ -578,7 +581,7 @@ export function CinemaScreen() {
   const room = useCinema((s) => s.room);
   const joined = useCinema((s) => s.joined);
   const invite = useCinema((s) => s.invite);
-  const watchFile = joined && room?.link.source === 'file';
+  const watchFile = joined && !!cinemaFilmIdFromRoom(room);
   const full = useSyncExternalStore(subscribeCinemaFull, cinemaFull, cinemaFull);
 
   useEffect(() => watchCinemaFullscreen(), []);

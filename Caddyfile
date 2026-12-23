@@ -1,4 +1,7 @@
 {$DOMAIN} {
-	encode zstd gzip
+	@compress {
+		not path /api/cinema/films/*/stream
+	}
+	encode @compress zstd gzip
 	reverse_proxy app:3000
 }

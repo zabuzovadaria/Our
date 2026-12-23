@@ -99,6 +99,14 @@ export function cinemaFilmStreamUrl(filmId: string): string {
   return `/api/cinema/films/${filmId}/stream`;
 }
 
+/** Id файла из комнаты: партнёр должен открыть тот же поток, даже если в состоянии осталась только ссылка. */
+export function cinemaFilmIdFromRoom(room: { url?: string; link?: { source?: string; filmId?: string } } | null | undefined): string | null {
+  if (!room) return null;
+  if (room.link?.source === 'file' && room.link.filmId) return room.link.filmId;
+  const m = /\/api\/cinema\/films\/([0-9a-f-]{36})\//i.exec(room.url ?? '');
+  return m?.[1] ?? null;
+}
+
 /** Ссылка с подписью: в WebView <video> не всегда шлёт cookies на Range-запросы. */
 export async function cinemaFilmPlaySrc(filmId: string): Promise<string> {
   const ctrl = new AbortController();

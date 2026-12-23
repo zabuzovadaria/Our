@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { mmss } from '../../lib/format.ts';
 import { cinemaFilmPlaySrc } from '../../lib/cinema-film.ts';
 import { errorText } from '../../state/store.ts';
-import { type Room, pushRoom, useCinema } from '../../state/cinema.ts';
+import { pushRoom, useCinema } from '../../state/cinema.ts';
 import { attachPlayer, jumpFilm, toggleFilm } from './controls.ts';
 import { noteFilmGesture } from './gesture.ts';
 import { cinemaFull, toggleCinemaFull } from './full.ts';
@@ -17,7 +17,7 @@ function mapState(v: HTMLVideoElement): PlayerState {
   return 'playing';
 }
 
-export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: 'file' }> }) {
+export function HostedPlayer({ filmId }: { filmId: string }) {
   const video = useRef<HTMLVideoElement>(null);
   const sync = useRef<Sync | null>(null);
   const hideTimer = useRef(0);
@@ -56,7 +56,7 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
     setDuration(0);
     setTime(0);
     setSrc('');
-    void cinemaFilmPlaySrc(link.filmId)
+    void cinemaFilmPlaySrc(filmId)
       .then((url) => {
         if (!dead) setSrc(url);
       })
@@ -68,7 +68,7 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
       dead = true;
       window.clearTimeout(hideTimer.current);
     };
-  }, [link.filmId, reloadNonce]);
+  }, [filmId, reloadNonce]);
 
   useEffect(() => {
     if (!src) return;
@@ -97,7 +97,7 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
     };
     el.addEventListener('timeupdate', onTime);
     return () => el.removeEventListener('timeupdate', onTime);
-  }, [ready, link.filmId]);
+  }, [ready, filmId]);
 
   useEffect(() => {
     if (!ready) return;
@@ -138,7 +138,7 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
       el.removeEventListener('waiting', poke);
       el.removeEventListener('canplay', poke);
     };
-  }, [ready, link.filmId]);
+  }, [ready, filmId]);
 
   const onVideoTap = () => {
     noteFilmGesture();
@@ -162,7 +162,7 @@ export function HostedPlayer({ link }: { link: Extract<Room['link'], { source: '
     <div className="player-hosted">
       <video
         ref={video}
-        key={link.filmId}
+        key={filmId}
         className="player-video"
         src={src || undefined}
         playsInline
