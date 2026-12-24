@@ -17,6 +17,8 @@ export interface Room {
   title: string | null;
   /** Кто открыл кино: он может закрыть его у обоих. Плеером управляют оба */
   host: string;
+  /** Автопауза до готовности плеера указанного участника. */
+  bufferingBy?: string;
   status: 'waiting' | 'playing' | 'paused';
   /** Секунда ролика на момент at (для YouTube) */
   t: number;
@@ -225,7 +227,7 @@ export const dismissOfferCall = (): void => set({ offerCall: false });
 export async function pushRoom(patch: Partial<Room>): Promise<void> {
   const room = get().room;
   if (!room || !get().joined) return;
-  const next: Room = { ...room, ...patch, at: patch.at ?? socket.serverNow() };
+  const next: Room = { ...room, bufferingBy: undefined, ...patch, at: patch.at ?? Math.max(room.at + 1, socket.serverNow()) };
   set({ room: next, liveT: typeof patch.t === 'number' ? patch.t : get().liveT });
   if (!socket.open) return;
   const blob = await seal(next);

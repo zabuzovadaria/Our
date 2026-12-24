@@ -61,7 +61,8 @@ function parseRange(header: string | undefined, size: number): { start: number; 
 
 export function registerCinemaFilmRoutes(app: FastifyInstance): void {
   const auth = { preHandler: requireAuth };
-  const chunkLimit = limits.cinemaFilmChunkBytes + 64 * 1024;
+  const fastChunk = 2 * limits.cinemaFilmChunkBytes;
+  const chunkLimit = fastChunk + 64 * 1024;
 
   app.get('/api/cinema/films', auth, async (req) => {
     const shareAll = config.cinemaShareAllFilms;
@@ -113,7 +114,7 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
     };
   });
 
-  app.post<{ Body: { id: string; name: string; size: number; mime?: string } }>(
+  app.post<{ Body: { id: string; name: string; size: number; chunkSize?: number; mime?: string } }>(
     '/api/cinema/films',
     auth,
     async (req) => {
@@ -145,7 +146,7 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
         await fh.close();
       }
       await fs.chmod(file, 0o600);
-      return { ok: true, chunkSize: limits.cinemaFilmChunkBytes };
+      return { ok: true, chunkSize: req.body.chunkSize === fastChunk ? fastChunk : limits.cinemaFilmChunkBytes };
     },
   );
 

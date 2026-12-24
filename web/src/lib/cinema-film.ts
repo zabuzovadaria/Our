@@ -23,7 +23,7 @@ export async function listCinemaFilms(): Promise<CinemaFilmList> {
   return { films: data.films, shared: !!data.shared };
 }
 
-const CHUNK = 4 * 1024 * 1024;
+const CHUNK = 8 * 1024 * 1024;
 
 async function request<T>(path: string, method: 'GET' | 'POST' | 'PATCH', body?: Blob | string, range?: string): Promise<T> {
   const controller = new AbortController();
@@ -60,13 +60,14 @@ export async function uploadCinemaFilm(file: File, onProgress?: Progress): Promi
   if (total > 8 * 1024 ** 3) throw new ApiError(400, 'too_large', 'Выберите фильм размером до 8 ГБ');
   const id = crypto.randomUUID();
   const path = `/api/cinema/films/${id}`;
-  const meta = JSON.stringify({ id, name: file.name, size: total, mime: file.type || 'application/octet-stream' });
+  const meta = JSON.stringify({ id, name: file.name, chunkSize: CHUNK, size: total, mime: file.type || 'application/octet-stream' });
   const result = await request<{ chunkSize: number }>('/api/cinema/films', 'POST', meta);
   let chunk = Number.isSafeInteger(result.chunkSize) && result.chunkSize > 0 ? Math.min(CHUNK, result.chunkSize) : CHUNK;
   let offset = 0;
   let failures = 0;
   while (offset < total) {
     const end = Math.min(total, offset + chunk);
+    const started = performance.now();
     let next: UploadState;
     try {
       next = await request<UploadState>(path, 'PATCH', file.slice(offset, end), `bytes ${offset}-${end - 1}/${total}`);
@@ -91,6 +92,8 @@ export async function uploadCinemaFilm(file: File, onProgress?: Progress): Promi
     if (!Number.isSafeInteger(received) || received <= offset || received > end || (received === total && !next.ready)) {
       throw new ApiError(409, 'bad_offset', 'Сервер не подтвердил загрузку фильма');
     }
+    // На медленных соединениях оставляем запас до таймаута запроса.
+    if (!failures && performance.now() - started > 30_000 && chunk > 1024 * 1024) chunk = Math.floor(chunk / 2);
     failures = 0;
     offset = received;
     onProgress?.(offset / total);

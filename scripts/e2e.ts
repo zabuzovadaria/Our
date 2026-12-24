@@ -360,6 +360,21 @@ try {
     assert.equal(JSON.parse(sys.message.body).from, bId);
   });
 
+  await step('кино: увеличенная часть для веб-клиента', async () => {
+    const id = crypto.randomUUID();
+    const size = 8 * 1024 * 1024;
+    const start = await A.http('POST', '/api/cinema/films', {
+      id, name: 'large.webm', size, chunkSize: size, mime: 'video/webm',
+    });
+    assert.equal(start.json.chunkSize, size);
+    const path = `/api/cinema/films/${id}`;
+    const uploaded = await A.http('PATCH', path, Buffer.alloc(size), {
+      'content-range': `bytes 0-${size - 1}/${size}`,
+    });
+    assert.equal(uploaded.json.ready, true);
+    assert.equal((await A.http('DELETE', path)).status, 200);
+  });
+
   await step('кино: загрузка частями, подтверждение смещения и перемотка у партнёра', async () => {
     const id = crypto.randomUUID();
     const path = `/api/cinema/films/${id}`;

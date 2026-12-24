@@ -117,7 +117,7 @@ export function startSync(p: PlayerAdapter, onNeedTap: (need: boolean) => void):
           p.pause();
           acted = true;
         }
-        if (room.status === 'paused' && st !== 'idle' && Math.abs(cur - room.t) > 1) {
+        if (room.status === 'paused' && st !== 'idle' && Math.abs(cur - room.t) > (room.bufferingBy ? 0.12 : 1)) {
           p.seek(room.t);
           acted = seekIssued = true;
           lastFix = now;

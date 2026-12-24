@@ -1,13 +1,14 @@
 // Свой плеер: файл с сервера, синхрон как у YouTube, управление поверх видео.
 import { useEffect, useRef, useState } from 'react';
+import { isNativeApp } from '../../lib/native.ts';
 import { mmss } from '../../lib/format.ts';
 import { cinemaFilmPlaySrc, cinemaFilmStreamUrl } from '../../lib/cinema-film.ts';
-import { errorText } from '../../state/store.ts';
-import { pushRoom, useCinema } from '../../state/cinema.ts';
+import { errorText, useApp } from '../../state/store.ts';
+import { pushRoom, setFilmVolume, useCinema } from '../../state/cinema.ts';
 import { attachPlayer, jumpFilm, toggleFilm } from './controls.ts';
 import { noteFilmGesture } from './gesture.ts';
 import { cinemaFull, toggleCinemaFull } from './full.ts';
-import { IconExpand, IconPause, IconPlay, IconShrink } from '../icons.tsx';
+import { IconVolume, IconExpand, IconPause, IconPlay, IconShrink } from '../icons.tsx';
 import { type PlayerState, type Sync, startSync } from './sync.ts';
 
 function mapState(v: HTMLVideoElement): PlayerState {
@@ -34,9 +35,40 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
   const [reloadNonce, setReloadNonce] = useState(0);
   const opened = useRef(false);
   const volume = useCinema((s) => s.filmVolume);
-  const status = useCinema((s) => s.room?.status);
+  const me = useApp((s) => s.me?.id);
+  const room = useCinema((s) => s.room);
+  const partnerIn = useCinema((s) => s.partnerIn);
+  const bufferingBy = room?.bufferingBy;
+  const [muted, setMuted] = useState(false);
+  const lastVolume = useRef(40);
+  const status = room?.status;
   const stalled = useCinema((s) => s.stalled);
   const playing = status === 'playing';
+
+  // Автопауза передаётся обычной командой pause, понятной и старым клиентам.
+  // Ручное управление сбрасывает bufferingBy и отменяет автопродолжение.
+  useEffect(() => {
+    if (!me || stalled) return;
+    const waiting = !ready || buffering || !!error;
+    if (playing && waiting && partnerIn) {
+      const timer = window.setTimeout(() => {
+        const c = useCinema.getState();
+        const el = video.current;
+        if (!el || !room || !c.partnerIn || c.room !== room || c.stalled || el.ended) return;
+        const t = ready && !el.seeking ? el.currentTime : room.t;
+        void pushRoom({ status: 'paused', t, bufferingBy: me });
+      }, 350);
+      return () => clearTimeout(timer);
+    }
+    if (!waiting && bufferingBy === me && !playing) {
+      const timer = window.setTimeout(() => {
+        const { room, stalled } = useCinema.getState();
+        if (!stalled && room?.bufferingBy === me && (video.current?.readyState ?? 0) >= 3)
+          void pushRoom({ status: 'playing', t: room.t });
+      }, 250);
+      return () => clearTimeout(timer);
+    }
+  }, [me, room, partnerIn, playing, bufferingBy, stalled, buffering, ready, error, filmId]);
 
   const bumpUi = () => {
     setUi(true);
@@ -63,7 +95,9 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
     setDuration(0);
     setTime(0);
     setSrc('');
-    void cinemaFilmPlaySrc(filmId)
+    // Браузер передаёт cookie сам. Для WebView сохраняем отдельный билет.
+    const source = isNativeApp() ? cinemaFilmPlaySrc(filmId) : Promise.resolve(cinemaFilmStreamUrl(filmId));
+    void source
       .then((url) => {
         if (!dead) setSrc(url);
       })
@@ -78,12 +112,12 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
   }, [filmId, reloadNonce]);
 
   useEffect(() => {
-    if (!buffering || !playing || stalled || error || blocked) return;
+    if (!buffering || (!playing && bufferingBy !== me) || stalled || error || blocked) return;
     const timeout = window.setTimeout(() => {
       if ((video.current?.readyState ?? 0) < 3) setError('Видео не загружается. Проверьте подключение и повторите попытку.');
     }, 30_000);
     return () => clearTimeout(timeout);
-  }, [buffering, playing, stalled, error, blocked]);
+  }, [buffering, playing, stalled, error, blocked, bufferingBy, me]);
 
   useEffect(() => {
     if (!src) return;
@@ -97,9 +131,12 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
 
   useEffect(() => {
     const el = video.current;
-    if (!el || !ready) return;
-    el.volume = Math.min(1, Math.max(0, volume / 100));
-  }, [ready, volume]);
+    if (!el || !src) return;
+    if (volume > 0) lastVolume.current = volume;
+    el.muted = volume === 0;
+    setMuted(el.muted);
+    try { el.volume = Math.min(1, Math.max(0, volume / 100)); } catch { /* системная громкость */ }
+  }, [src, volume, ready]);
 
   useEffect(() => {
     if (!ready) return;
@@ -154,9 +191,14 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
   }, [ready, filmId]);
 
   function playLocal(el: HTMLVideoElement) {
+    if (useCinema.getState().filmVolume > 0) el.muted = false;
     void el.play().catch((e) => {
       if (el !== video.current) return;
-      if (e.name === 'NotAllowedError') setBlocked(true);
+      if (e.name === 'NotAllowedError') {
+        setBlocked(true);
+        const c = useCinema.getState();
+        if (c.partnerIn && c.room?.status === 'playing') void pushRoom({ status: 'paused', t: el.currentTime });
+      }
       else if (e.name !== 'AbortError') setError('Не удалось запустить фильм. Нажмите «Повторить».');
     });
   }
@@ -201,14 +243,18 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
         src={src || undefined}
         playsInline
         preload="auto"
+        onVolumeChange={(e) => setMuted(e.currentTarget.muted || e.currentTarget.volume === 0)}
         onWaiting={() => setBuffering(true)}
-        onPlaying={() => { setBuffering(false); setBlocked(false); setNeedTap(false); markOpened(); }}
+        onSeeking={() => setBuffering(true)}
+        onSeeked={(e) => setBuffering(e.currentTarget.readyState < 3)}
+        onPlaying={() => { bumpUi(); setBuffering(false); setBlocked(false); setNeedTap(false); markOpened(); }}
         onEnded={(e) => {
           const room = useCinema.getState().room;
           if (room?.status === 'playing') void pushRoom({ status: 'paused', t: e.currentTarget.currentTime });
           setUi(true);
         }}
         onLoadedMetadata={(e) => {
+          setBuffering(e.currentTarget.readyState < 3);
           markOpened();
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setDuration(d);
@@ -243,10 +289,13 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
         aria-label="Пауза или воспроизведение"
         onClick={onVideoTap}
       />
-      {!error && !ready && <div className="player-hint player-hint-float">{src ? 'Загружаем фильм…' : 'Подключаем к серверу…'}</div>}
+      {!error && !ready && !bufferingBy && <div className="player-hint player-hint-float">{src ? 'Загружаем фильм…' : 'Подключаем к серверу…'}</div>}
+      {bufferingBy && !error && <div className="player-hint player-hint-float">
+        {bufferingBy === me ? 'Подгружаем видео для вас…' : 'Ждём загрузки у собеседника…'}
+      </div>}
       {buffering && playing && !stalled && ready && !error && !resumeHere &&
         <div className="player-hint player-hint-float">Подгружаем видео…</div>}
-      {resumeHere && !error && <div className="player-hint player-hint-float">Нажмите ▶ на панели</div>}
+      {(resumeHere || blocked) && !bufferingBy && !error && <div className="player-hint player-hint-float">Нажмите ▶ для запуска со звуком</div>}
       {error && (
         <div className="player-error">
           {error}
@@ -255,6 +304,21 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
           </button>
         </div>
       )}
+      {!error && ready && !bufferingBy && !blocked && !needTap && (ui || !playing || muted || resumeHere || !volume) &&
+        <button type="button" className="film-audio" aria-label={muted || !volume ? 'Включить звук фильма' : 'Выключить звук фильма'}
+          onClick={() => {
+            const el = video.current;
+            if (!el) return;
+            bumpUi();
+            if (muted || !volume) {
+              setFilmVolume(volume || lastVolume.current);
+              el.muted = false;
+              try { el.volume = (volume || lastVolume.current) / 100; } catch { /* системная громкость */ }
+              if (playing && el.paused) playLocal(el);
+            } else setFilmVolume(0);
+          }}>
+          <IconVolume size={18} />{muted || !volume ? 'Включить звук' : volume + '%'}
+        </button>}
       <div
         className={`player-osd ${ui || !playing || resumeHere ? 'show' : ''}`}
         onPointerDown={(e) => e.stopPropagation()}
