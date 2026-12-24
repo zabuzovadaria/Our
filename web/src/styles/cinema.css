@@ -131,17 +131,8 @@
   background: #000;
 }
 
-.player-file,
-.player-file .player-hosted {
-  flex: 1;
-  min-height: 42dvh;
-  max-height: none;
-  aspect-ratio: unset;
-  width: 100%;
-}
-
 .player-file .player-video {
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .player-hosted {
@@ -161,7 +152,17 @@
 }
 
 .player-video-hit.under-osd {
-  bottom: 120px;
+  bottom: 100px;
+}
+
+.player-hosted .player-error {
+  z-index: 15;
+  overflow-y: auto;
+}
+
+.player-hosted .player-hint-float {
+  bottom: auto;
+  top: 0;
 }
 
 .player-osd {
@@ -258,8 +259,7 @@
 
 @media (orientation: landscape) and (min-width: 600px) {
   .screen.cinema.watch-file .player-file {
-    width: min(100%, calc((100dvh - 160px) * 16 / 9));
-    max-height: calc(100dvh - 160px);
+    width: min(100%, max(320px, calc((100dvh - 160px) * 16 / 9)));
     margin-inline: auto;
   }
 }
@@ -641,9 +641,15 @@
 }
 
 .screen.cinema.film-full .topbar,
-.screen.cinema.film-full .scroll,
-.screen.cinema.film-full .cinema-watch-scroll {
+.screen.cinema.film-full .scroll:not(.cinema-watch-scroll),
+.screen.cinema.film-full .cinema-info {
   display: none;
+}
+
+.screen.cinema.film-full.watch-file .cinema-watch-scroll {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .screen.cinema.film-full .player {
@@ -660,7 +666,9 @@
 
 .screen.cinema.film-full.watch-file .player-file {
   flex: 1;
+  width: 100%;
   min-height: 0;
+  aspect-ratio: auto;
 }
 
 .screen.cinema.film-full .player-osd {

@@ -367,3 +367,29 @@
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.65));
   font-variant-numeric: tabular-nums;
 }
+
+
+@media (orientation: landscape) {
+  .call-remote,
+  .mini-call video:not(.mini-self) {
+    object-fit: contain;
+    background: #000;
+  }
+}
+
+.mini-call.audio-only {
+  height: 40px;
+  top: calc(8px + var(--safe-top));
+  border-radius: 22px;
+}
+
+.mini-call.audio-only .mini-face {
+  display: none;
+}
+
+.mini-call.audio-only .mini-label {
+  position: static;
+  padding: 0 4px;
+  background: none;
+  font-size: 12px;
+}

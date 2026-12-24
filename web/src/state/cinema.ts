@@ -114,7 +114,7 @@ export async function openLink(text: string): Promise<boolean> {
     return false;
   }
   if (!socket.open) {
-    toast('Нет сети. Кино откроется, когда связь вернётся');
+    toast('Нет связи. После подключения выберите фильм ещё раз');
     return false;
   }
   const { url, ...source } = link;
@@ -139,15 +139,17 @@ export async function openLink(text: string): Promise<boolean> {
 
 async function openFilmRoom(filmId: string, title: string): Promise<boolean> {
   if (!socket.open) {
-    toast('Нет сети. Кино откроется, когда связь вернётся');
+    toast('Нет связи. После подключения выберите фильм ещё раз');
     return false;
   }
+  const owner = app().me?.id;
+  if (!owner) return false;
   const url = cinemaFilmStreamUrl(filmId);
   const room: Room = {
     url,
     link: { source: 'file', filmId },
     title,
-    host: app().me!.id,
+    host: owner,
     status: 'waiting',
     t: 0,
     at: socket.serverNow(),
@@ -158,6 +160,7 @@ async function openFilmRoom(filmId: string, title: string): Promise<boolean> {
     toast(errorText(e, 'Не удалось открыть кино'));
     return false;
   }
+  if (app().me?.id !== owner) return false;
   set({ ...empty, room, joined: true, filmVolume: app().settings.cinemaVolume });
   return true;
 }
@@ -175,14 +178,21 @@ export async function openFilm(file: File, onProgress?: UploadProgress): Promise
     return false;
   }
   if (!socket.open) {
-    toast('Нет сети. Кино откроется, когда связь вернётся');
+    toast('Нет связи. После подключения выберите фильм ещё раз');
     return false;
   }
+  const owner = app().me?.id;
+  const currentRoom = get().room?.url;
   let filmId: string;
   try {
     filmId = await uploadCinemaFilm(file, onProgress);
   } catch (e) {
     toast(errorText(e, 'Не удалось загрузить фильм'));
+    return false;
+  }
+  if (!owner || app().me?.id !== owner) return false;
+  if (!socket.open || currentRoom !== get().room?.url || app().tab !== 'cinema') {
+    toast('Фильм загружен. Выберите его в библиотеке, чтобы начать просмотр');
     return false;
   }
   const title = file.name.replace(/\.[^.]+$/, '') || file.name;
@@ -193,7 +203,8 @@ export async function acceptInvite(): Promise<void> {
   try {
     const res = await socket.request<{ room: CinemaRoom }>({ t: 'cinema:accept' });
     const room = await open<Room>(res.room.blob);
-    set({ room, joined: true, invite: null, partnerIn: true, filmVolume: app().settings.cinemaVolume });
+    const partnerIn = res.room.members.some((id) => id !== app().me?.id);
+    set({ room, joined: true, invite: null, partnerIn, filmVolume: app().settings.cinemaVolume });
     setApp({ tab: 'cinema', settingsPage: null });
     // Звонка ещё нет: предлагаем созвониться. Идущий звонок не трогаем.
     if (!inCall() && app().settings.cinemaOfferCall) set({ offerCall: true });
@@ -216,7 +227,10 @@ export async function pushRoom(patch: Partial<Room>): Promise<void> {
   if (!room || !get().joined) return;
   const next: Room = { ...room, ...patch, at: patch.at ?? socket.serverNow() };
   set({ room: next, liveT: typeof patch.t === 'number' ? patch.t : get().liveT });
-  if (socket.open) socket.send({ t: 'cinema:state', blob: await seal(next) });
+  if (!socket.open) return;
+  const blob = await seal(next);
+  // Пока шло шифрование, человек мог перемотать ещё раз или открыть другой фильм.
+  if (get().joined && get().room === next) socket.send({ t: 'cinema:state', blob });
 }
 
 /** «Начать вместе» и «Синхронизировать»: у обоих идёт отсчёт 3…2…1. */
@@ -263,7 +277,7 @@ export async function handleCinemaEvent(ev: ServerEvent): Promise<void> {
       case 'cinema:state': {
         const room = await open<Room>(ev.blob);
         const cur = get().room;
-        if (cur && room.at < cur.at) return;
+        if (!cur || cur.url !== room.url || room.at < cur.at) return;
         set({ room, invite: get().invite ? room : null, liveT: room.t });
         return;
       }
@@ -308,10 +322,10 @@ export async function syncCinemaOnHello(hello: HelloEvent): Promise<void> {
     const partnerIn = remote.members.some((id) => id !== me);
     const cur = get();
     set({
-      room: cur.room && cur.room.at > room.at ? cur.room : room,
+      room: cur.room?.url === room.url && cur.room.at > room.at ? cur.room : room,
       joined: amIn,
       partnerIn,
-      invite: !amIn && remote.setBy !== me && !cur.room ? room : cur.invite,
+      invite: !amIn && remote.setBy !== me && (cur.room?.url !== room.url || cur.invite) ? room : null,
       filmVolume: cur.room ? cur.filmVolume : app().settings.cinemaVolume,
     });
   } catch {

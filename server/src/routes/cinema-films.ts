@@ -122,7 +122,7 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
       if (!isUuid(id) || typeof name !== 'string' || !name.trim() || typeof size !== 'number') {
         throw new HttpError(400, 'bad_film', 'Файл не принят');
       }
-      if (!Number.isFinite(size) || size < 1 || size > limits.cinemaFilmBytes) {
+      if (!Number.isSafeInteger(size) || size < 1 || size > limits.cinemaFilmBytes) {
         throw new HttpError(400, 'too_large', 'Фильм слишком большой: до 8 ГБ');
       }
       const mime = parseFilmMime(name, req.body.mime ?? '');
@@ -163,7 +163,7 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
       const start = Number(m[1]);
       const end = Number(m[2]);
       const total = Number(m[3]);
-      if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) {
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || !Number.isSafeInteger(total) || end < start || end >= total) {
         throw new HttpError(400, 'bad_film', 'Неверный диапазон');
       }
       const data = req.body;
@@ -176,13 +176,18 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
       );
       const row = rows[0];
       if (!row || row.pair_id !== s.pairId) throw new HttpError(404, 'film_gone', 'Фильм не найден');
-      if (row.ready) return { ok: true, received: row.size };
       if (total !== row.size) throw new HttpError(400, 'bad_film', 'Размер файла не совпал');
+      if (row.ready) return { ok: true, received: row.size, ready: true };
       if (start !== row.received) throw new HttpError(409, 'film_offset', 'Загрузка сдвинулась: повторите кусок');
       const file = cinemaFilmPath(id);
       const fh = await fs.open(file, 'r+');
       try {
-        await fh.write(data, 0, data.length, start);
+        let written = 0;
+        while (written < data.length) {
+          const { bytesWritten } = await fh.write(data, written, data.length - written, start + written);
+          if (!bytesWritten) throw new HttpError(500, 'film_write', 'Не удалось сохранить часть фильма');
+          written += bytesWritten;
+        }
       } finally {
         await fh.close();
       }
@@ -238,6 +243,9 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
     reply.header('Accept-Ranges', 'bytes');
     reply.header('Cache-Control', 'private, no-store');
     reply.type(row.mime || 'video/mp4');
+    if (!range && req.headers.range?.startsWith('bytes=')) {
+      return reply.code(416).header('Content-Range', `bytes */${size}`).send();
+    }
     if (!range) {
       return reply.header('Content-Length', size).send(createReadStream(file));
     }
@@ -264,12 +272,12 @@ export function registerCinemaFilmRoutes(app: FastifyInstance): void {
   app.get<{ Params: { id: string } }>('/api/cinema/films/:id/meta', auth, async (req) => {
     const id = req.params.id;
     if (!isUuid(id)) throw new HttpError(404, 'film_gone', 'Фильм не найден');
-    const rows = await ctx.db.query<{ pair_id: string; name: string; mime: string; size: number; ready: boolean }>(
-      'select pair_id, name, mime, size, ready from cinema_films where id = $1',
+    const rows = await ctx.db.query<{ pair_id: string; name: string; mime: string; size: number; received: number; ready: boolean }>(
+      'select pair_id, name, mime, size, received, ready from cinema_films where id = $1',
       [id],
     );
     const row = rows[0];
     if (!row || !filmVisible(row.pair_id, req.session.pairId)) throw new HttpError(404, 'film_gone', 'Фильм не найден');
-    return { id, name: row.name, mime: row.mime, size: row.size, ready: row.ready, own: row.pair_id === req.session.pairId };
+    return { id, name: row.name, mime: row.mime, size: row.size, received: row.received, ready: row.ready, own: row.pair_id === req.session.pairId };
   });
 }

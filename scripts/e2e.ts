@@ -360,6 +360,44 @@ try {
     assert.equal(JSON.parse(sys.message.body).from, bId);
   });
 
+  await step('кино: загрузка частями, подтверждение смещения и перемотка у партнёра', async () => {
+    const id = crypto.randomUUID();
+    const path = `/api/cinema/films/${id}`;
+    const bytes = Buffer.alloc(4 * 1024 * 1024 + 257, 31);
+    bytes.write('film-end', bytes.length - 8);
+    const start = await A.http('POST', '/api/cinema/films', {
+      id, name: 'test.mp4', size: bytes.length, mime: 'video/mp4',
+    });
+    assert.equal(start.status, 200);
+    const cut = Number(start.json.chunkSize);
+    const part = (from: number, end: number) => A.http('PATCH', path, bytes.subarray(from, end), {
+      'content-range': `bytes ${from}-${end - 1}/${bytes.length}`,
+    });
+    assert.equal((await part(0, cut)).status, 200);
+    const meta = await A.http('GET', path + '/meta');
+    assert.equal(meta.json.received, cut);
+    assert.equal(meta.json.ready, false);
+    assert.equal((await part(0, cut)).status, 409);
+    assert.equal((await part(meta.json.received, bytes.length)).json.ready, true);
+    const retry = await part(cut, bytes.length);
+    assert.equal(retry.json.received, bytes.length);
+    assert.equal(retry.json.ready, true);
+    const list = await B.http('GET', '/api/cinema/films');
+    assert.ok(list.json.films.some((f: { id: string }) => f.id === id));
+    const play = await B.http('GET', path + '/play');
+    assert.equal(play.status, 200);
+    const tail = await B.http('GET', play.json.src, undefined, { range: 'bytes=-8' });
+    assert.equal(tail.status, 206);
+    assert.equal(tail.res.headers.get('content-type'), 'video/mp4');
+    assert.equal(await tail.res.text(), 'film-end');
+    const seek = await B.http('GET', path + '/stream', undefined, { range: `bytes=${cut - 1}-${cut + 3}` });
+    assert.equal(seek.status, 206);
+    assert.deepEqual(Buffer.from(await seek.res.arrayBuffer()), bytes.subarray(cut - 1, cut + 4));
+    const past = await B.http('GET', path + '/stream', undefined, { range: `bytes=${bytes.length}-` });
+    assert.equal(past.status, 416);
+    assert.equal((await A.http('DELETE', path)).status, 200);
+  });
+
   await step('кино: ссылка закрыта от сервера, состояние передаётся, комната закрывается', async () => {
     const aad = c.cinemaAad(pairId);
     const room = { url: 'https://vk.com/video-123_456', source: 'vk', host: aId, status: 'waiting', t: 0, at: Date.now() };

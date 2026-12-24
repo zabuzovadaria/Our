@@ -11,7 +11,7 @@ import { receiveHeart, receivePulse } from './hearts.ts';
 import { forgetDecrypted } from './media.ts';
 import { onEnter, onReset, refreshMe, resetLocal } from './session.ts';
 import { type Tab, app, setApp, useApp } from './store.ts';
-import { closeViewer } from './viewer.ts';
+import { closeViewer, useViewer } from './viewer.ts';
 
 let typingTimer = 0;
 
@@ -112,7 +112,7 @@ export function followLink(url: string): void {
     return;
   }
   const tab: Tab | null = go === 'cinema' ? 'cinema' : go === 'chat' || go === 'call' ? 'chat' : null;
-  if (tab) setApp({ tab, settingsPage: null });
+  if (tab) setApp({ tab, settingsPage: null, cinemaChat: false });
 }
 
 export function initEvents(): void {
@@ -126,7 +126,9 @@ export function initEvents(): void {
     } else releaseCinemaHold();
   });
 
+  useViewer.subscribe((s) => { if (!s.items.length) acknowledge(); });
   useCall.subscribe((s, prev) => {
+    if (s.phase !== prev.phase || s.minimized !== prev.minimized) acknowledge();
     if (s.reconnecting && !prev.reconnecting) void holdCinema();
     if (!s.reconnecting && prev.reconnecting && socket.open) releaseCinemaHold();
   });
@@ -177,7 +179,7 @@ export function initEvents(): void {
 
   // Чат оказался на экране: отмечаем сообщения прочитанными.
   useApp.subscribe((s, prev) => {
-    if (s.tab !== prev.tab || s.cinemaChat !== prev.cinemaChat || s.phase !== prev.phase) acknowledge();
+    if (s.tab !== prev.tab || s.cinemaChat !== prev.cinemaChat || s.phase !== prev.phase || s.links !== prev.links) acknowledge();
   });
 
   navigator.serviceWorker?.addEventListener('message', (e: MessageEvent) => {

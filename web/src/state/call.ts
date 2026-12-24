@@ -150,6 +150,7 @@ function cleanup(): void {
     pc.onicecandidate = null;
     pc.ontrack = null;
     pc.oniceconnectionstatechange = null;
+    pc.onconnectionstatechange = null;
     pc.close();
   }
   pc = null;
@@ -214,6 +215,7 @@ export async function startCall(video: boolean, opts: { minimized?: boolean } = 
   try {
     stream = await getMedia(video, 'user');
   } catch (e) {
+    if (get().callId !== callId) return;
     cleanup();
     toast(mediaErrorText(e));
     return;
@@ -226,17 +228,18 @@ export async function startCall(video: boolean, opts: { minimized?: boolean } = 
   try {
     await socket.request({ t: 'call:invite', callId, video });
   } catch (e) {
+    if (get().callId !== callId) return;
     cleanup();
     toast(errorText(e, 'Не удалось позвонить'));
     return;
   }
-  stopRing = startRinging('outgoing', false);
+  if (get().callId === callId && get().phase === 'outgoing') stopRing = startRinging('outgoing', false);
 }
 
 function onIncoming(call: CallState): void {
   if (get().phase !== 'idle') return;
   set({ phase: 'incoming', callId: call.callId, video: call.video, isCaller: false, minimized: false });
-  stopRing = startRinging('incoming', app().settings.vibration);
+  if (app().settings.notifyCalls) stopRing = startRinging('incoming', app().settings.vibration);
   notifyCall(app().partner?.name ?? 'Партнёр');
 }
 
@@ -256,6 +259,7 @@ export async function acceptCall(): Promise<void> {
       if (!video) throw first;
       stream = await getMedia(false, 'user');
     } catch (e) {
+      if (get().callId !== callId) return;
       socket.send({ t: 'call:decline', callId });
       finish(mediaErrorText(e));
       return;
@@ -271,10 +275,10 @@ export async function acceptCall(): Promise<void> {
   try {
     await socket.request({ t: 'call:accept', callId });
   } catch {
-    finish('Звонок уже завершён');
+    if (get().callId === callId) finish('Звонок уже завершён');
     return;
   }
-  await createPeer();
+  if (get().callId === callId) await connectPeer(callId);
 }
 
 export function declineCall(): void {
@@ -295,7 +299,7 @@ async function sendSignal(sig: Signal): Promise<void> {
   const { callId } = get();
   if (!callId) return;
   const blob = await sealBlob(getKey(), sig, callAad(pairId(), callId));
-  socket.send({ t: 'call:signal', callId, blob });
+  if (callId === get().callId) socket.send({ t: 'call:signal', callId, blob });
 }
 
 const sendMediaState = (): Promise<void> => sendSignal({ t: 'media', cam: get().camOn, mic: get().micOn });
@@ -305,21 +309,31 @@ function videoSender(): RTCRtpSender | null {
 }
 
 async function makeOffer(iceRestart: boolean): Promise<void> {
-  if (!pc) return;
-  const offer = await pc.createOffer({ iceRestart });
-  await pc.setLocalDescription(offer);
+  const peer = pc;
+  if (!peer) return;
+  const offer = await peer.createOffer({ iceRestart });
+  if (peer !== pc) return;
+  await peer.setLocalDescription(offer);
+  if (peer !== pc) return;
   await sendSignal({ t: 'offer', sdp: offer.sdp ?? '' });
 }
 
-async function createPeer(): Promise<void> {
-  const callId = get().callId;
+async function connectPeer(callId: string): Promise<void> {
+  try {
+    await createPeer(callId);
+  } catch {
+    if (get().callId === callId) endWith('Не удалось соединиться');
+  }
+}
+
+async function createPeer(callId: string): Promise<void> {
   let iceServers: RTCIceServer[] = [];
   try {
     iceServers = (await api<{ iceServers: RTCIceServer[] }>('GET', '/api/turn')).iceServers;
   } catch {
     // Без списка серверов звонок всё равно попробует соединиться напрямую.
   }
-  if (get().callId !== callId || get().phase === 'idle') return;
+  if (get().callId !== callId || get().phase === 'idle' || pc) return;
 
   const peer = new RTCPeerConnection({ iceServers });
   pc = peer;
@@ -337,6 +351,7 @@ async function createPeer(): Promise<void> {
     if (e.candidate) void sendSignal({ t: 'ice', c: e.candidate.toJSON() });
   };
   peer.oniceconnectionstatechange = onIceState;
+  peer.onconnectionstatechange = onIceState;
 
   clearTimeout(lostTimer);
   lostTimer = window.setTimeout(() => endWith('Не удалось соединиться'), CONNECT_TIMEOUT_MS);
@@ -350,15 +365,18 @@ async function createPeer(): Promise<void> {
     else peer.addTransceiver('video', { direction: 'sendrecv' });
     await makeOffer(false);
   }
+  if (pc !== peer) return;
   const queued = earlySignals;
   earlySignals = [];
   for (const sig of queued) enqueue(sig);
 }
 
 function enqueue(sig: Signal): void {
+  const id = get().callId;
   chain = chain
-    .then(() => handleSignal(sig))
+    .then(() => id === get().callId ? handleSignal(sig) : undefined)
     .catch(() => {
+      if (id !== get().callId) return;
       if (sig.t === 'offer' || sig.t === 'answer') endWith('Не удалось соединиться');
     });
 }
@@ -428,7 +446,8 @@ function requestRestart(): void {
 function onIceState(): void {
   if (!pc) return;
   const st = pc.iceConnectionState;
-  if (st === 'connected' || st === 'completed') {
+  const failed = st === 'failed' || st === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'disconnected';
+  if (!failed && (st === 'connected' || st === 'completed' || pc.connectionState === 'connected')) {
     clearTimeout(lostTimer);
     clearTimeout(restartTimer);
     lostTimer = 0;
@@ -436,7 +455,7 @@ function onIceState(): void {
     if (!verified) void verifyPeer();
     return;
   }
-  if (st === 'disconnected' || st === 'failed') {
+  if (failed) {
     if (get().phase !== 'active') return;
     // Короткий обрыв сети разговор пытается пережить сам.
     set({ reconnecting: true });
@@ -485,7 +504,20 @@ export function toggleMic(): void {
   void sendMediaState();
 }
 
+let changingCamera = false;
 async function setCamera(on: boolean, facing: Facing): Promise<void> {
+  if (changingCamera) return;
+  changingCamera = true;
+  try {
+    await changeCamera(on, facing);
+  } catch (e) {
+    toast(mediaErrorText(e));
+  } finally {
+    changingCamera = false;
+  }
+}
+
+async function changeCamera(on: boolean, facing: Facing): Promise<void> {
   const local = get().local;
   if (!local) return;
   if (videoTrack) {
@@ -496,19 +528,21 @@ async function setCamera(on: boolean, facing: Facing): Promise<void> {
   if (on) {
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(facing) });
-      videoTrack = s.getVideoTracks()[0] ?? null;
-      if (videoTrack) await lockStandardZoom(videoTrack);
+      const next = s.getVideoTracks()[0] ?? null;
+      if (next) await lockStandardZoom(next);
+      if (get().local !== local) {
+        next?.stop();
+        return;
+      }
+      videoTrack = next;
     } catch (e) {
       toast(mediaErrorText(e));
     }
-    if (get().local !== local) {
-      videoTrack?.stop();
-      videoTrack = null;
-      return;
-    }
+    if (get().local !== local) return;
     if (videoTrack) local.addTrack(videoTrack);
   }
   await videoSender()?.replaceTrack(videoTrack);
+  if (get().local !== local) return;
   set({ camOn: !!videoTrack, facing, tick: get().tick + 1 });
   void sendMediaState();
 }
@@ -530,7 +564,9 @@ let askedOnTap = false;
  * Когда приложение снова на экране, проверяем дорожки и, если нужно, включаем их заново. Звонок не рвём.
  */
 export function reviveMedia(): Promise<void> {
-  reviving ??= revive().finally(() => {
+  reviving ??= revive().catch(() => {
+    if (inCall()) toast('Не удалось восстановить камеру или микрофон');
+  }).finally(() => {
     reviving = null;
   });
   return reviving;
@@ -546,7 +582,7 @@ async function revive(): Promise<void> {
   if (get().local !== s.local || get().phase === 'idle') return;
 
   const audioDead = trackDead(audioTrack) || !!audioTrack?.muted;
-  const videoDead = s.camOn && (trackDead(videoTrack) || !!videoTrack?.muted);
+  const videoDead = !changingCamera && get().camOn && s.camOn && (trackDead(videoTrack) || !!videoTrack?.muted);
   if (!audioDead && !videoDead) {
     set({ tick: get().tick + 1 });
     return;
@@ -588,8 +624,12 @@ async function revive(): Promise<void> {
   } else {
     nextAudio?.stop();
   }
-  if (videoDead && nextVideo && get().camOn) {
+  if (videoDead && nextVideo && get().camOn && !changingCamera && get().local === s.local) {
     await lockStandardZoom(nextVideo);
+    if (get().local !== s.local || !get().camOn || changingCamera) {
+      nextVideo.stop();
+      return;
+    }
     if (videoTrack) {
       videoTrack.stop();
       s.local.removeTrack(videoTrack);
@@ -601,6 +641,7 @@ async function revive(): Promise<void> {
     nextVideo?.stop();
   }
   set({ tick: get().tick + 1 });
+  void sendMediaState();
 }
 export const setVoiceVolume = (v: number): void => set({ voiceVolume: Math.min(1, Math.max(0, v)) });
 
@@ -617,7 +658,7 @@ export function handleCallEvent(ev: ServerEvent): void {
       stopRing?.();
       stopRing = null;
       set({ phase: 'connecting' });
-      void createPeer();
+      void connectPeer(ev.callId);
       return;
     case 'call:ended': {
       if (ev.callId !== s.callId) return;
@@ -626,7 +667,10 @@ export function handleCallEvent(ev: ServerEvent): void {
     }
     case 'call:signal': {
       if (ev.callId !== s.callId) return;
-      openBlob<Signal>(getKey(), ev.blob, callAad(pairId(), ev.callId)).then(enqueue, () => {
+      openBlob<Signal>(getKey(), ev.blob, callAad(pairId(), ev.callId)).then((sig) => {
+        if (ev.callId === get().callId) enqueue(sig);
+      }, () => {
+        if (ev.callId !== get().callId) return;
         // Блок не расшифровался: его подменили или он не от нашей пары.
         endWith('Не удалось подтвердить соединение');
       });
@@ -652,9 +696,20 @@ export function syncCallOnHello(hello: HelloEvent): void {
     finish(s.phase === 'active' ? 'Связь прервалась. Звонок завершён' : null);
     return;
   }
-  if (s.phase === 'connecting' || s.phase === 'active') {
-    socket.send({ t: 'call:rejoin', callId: s.callId });
-    if (s.reconnecting) requestRestart();
+  if (call.state !== 'active') return;
+  if (call.myDevice !== app().deviceId) {
+    finish(null);
+    return;
+  }
+  socket.send({ t: 'call:rejoin', callId: s.callId });
+  if (s.phase === 'outgoing' && s.local) {
+    stopRing?.();
+    stopRing = null;
+    set({ phase: 'connecting' });
+    void connectPeer(call.callId);
+  } else if (pc) {
+    void sendMediaState();
+    if (s.reconnecting || s.phase === 'connecting') requestRestart();
   }
 }
 

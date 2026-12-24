@@ -1,5 +1,6 @@
 // Вкладка «Кино»: ссылка, приглашение, плеер и разговор рядом.
 import { type FormEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { api } from '../../lib/api.ts';
 import { fileSize } from '../../lib/attach.ts';
 import { cinemaFilmIdFromRoom, deleteCinemaFilm, listCinemaFilms, type CinemaFilmItem } from '../../lib/cinema-film.ts';
 import { shortUrl } from '../../lib/links.ts';
@@ -53,7 +54,7 @@ import { YouTubePlayer } from './YouTubePlayer.tsx';
 
 const roomTitle = (room: Room): string => room.title || shortUrl(room.url);
 
-function UploadForm({ compact = false }: { compact?: boolean }) {
+function UploadForm({ compact = false, onFinish }: { compact?: boolean; onFinish: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
@@ -61,9 +62,13 @@ function UploadForm({ compact = false }: { compact?: boolean }) {
     if (!file || busy) return;
     setBusy(true);
     setProgress(0);
-    const ok = await openFilm(file, setProgress);
-    setBusy(false);
-    if (ok) setProgress(null);
+    try {
+      await openFilm(file, setProgress);
+    } finally {
+      setBusy(false);
+      setProgress(null);
+      onFinish();
+    }
   };
 
   return (
@@ -87,7 +92,7 @@ function UploadForm({ compact = false }: { compact?: boolean }) {
           <span style={{ width: `${Math.round(progress * 100)}%` }} />
         </div>
       )}
-      {!compact && <p className="muted small center">До 8 ГБ. На Wi‑Fi быстрее; на телефоне большой файл может грузиться часами.</p>}
+      {!compact && <p className="muted small center">До 8 ГБ. Для телефонов лучше выбрать MP4 с видео H.264 и звуком AAC.</p>}
     </div>
   );
 }
@@ -127,38 +132,46 @@ function LinkForm({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function SavedFilms() {
+function Library({ compact = false }: { compact?: boolean }) {
   const [films, setFilms] = useState<CinemaFilmItem[]>([]);
-  const [shared, setShared] = useState(false);
+  const [shared, setShared] = useState<boolean | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [reload, setReload] = useState(0);
+  const active = useApp((s) => s.tab === 'cinema');
+  const connected = useApp((s) => s.connected);
   useEffect(() => {
+    if (!active) return;
+    let live = true;
     void listCinemaFilms()
       .then((data) => {
+        if (!live) return;
         setFilms(data.films);
         setShared(data.shared);
+        setFailed(false);
       })
-      .catch(() => {
-        setFilms([]);
-        setShared(false);
-      });
-  }, []);
-
-  if (!films.length) return null;
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [active, connected, reload]);
 
   return (
     <div className="cinema-saved">
-      <p className="muted small center">
-        {shared
-          ? 'Все загруженные фильмы на сервере — можно выбрать любой'
-          : 'На сервере уже есть фильм — можно смотреть снова без загрузки'}
-      </p>
+      {failed && <button className="btn block" onClick={() => setReload(reload + 1)}>Обновить список фильмов</button>}
+      {shared !== null && <>
+        <p className="muted small center">
+          {shared ? 'Загруженное видео и ваше имя увидят все пользователи сервера.' : 'Загруженное видео доступно только вашей паре.'}
+        </p>
+        <UploadForm compact={compact} onFinish={() => setReload((n) => n + 1)} />
+      </>}
+      {!failed && shared === null && <p className="muted small center">Загружаем список фильмов…</p>}
+      {films.length > 0 && <p className="muted small center">{shared ? 'Общая библиотека' : 'Ваши фильмы'}</p>}
       <ul className="cinema-saved-list">
         {films.map((f) => (
           <li key={f.id}>
             <button
               type="button"
               className="btn block cinema-saved-btn"
-              disabled={openId === f.id}
+              disabled={openId !== null || !connected}
               onClick={async () => {
                 setOpenId(f.id);
                 await openSavedFilm(f);
@@ -169,7 +182,7 @@ function SavedFilms() {
               <span className="muted small">
                 {fileSize(f.size)}
                 {shared && f.uploader ? ` · ${f.uploader}` : ''}
-                {shared && f.own === false ? ' · чужой аккаунт' : ''}
+                {shared && f.own === false ? ' · из общей библиотеки' : ''}
               </span>
             </button>
           </li>
@@ -188,11 +201,9 @@ function Empty() {
         </div>
         <h2>Кино вместе</h2>
         <p className="muted center">
-          Загрузите свой фильм — он останется на вашем сервере только для пары. Пауза и перемотка синхронизируются, как в
-          обычном кино вдвоём.
+          Выберите фильм и смотрите вместе. Пауза и перемотка синхронизируются у обоих.
         </p>
-        <SavedFilms />
-        <UploadForm />
+        <Library />
         {cinemaLinksEnabled && (
           <>
             <p className="muted small center">Или ссылка ВК / YouTube</p>
@@ -413,7 +424,7 @@ function Watching({ room }: { room: Room }) {
   const [confirmDeleteFilm, setConfirmDeleteFilm] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [vkManual, setVkManual] = useState(false);
-  const [filmOwn, setFilmOwn] = useState(true);
+  const [filmOwn, setFilmOwn] = useState(false);
   const isHost = room.host === me?.id;
   const filmId = cinemaFilmIdFromRoom(room);
   const vk = room.link?.source === 'vk';
@@ -422,26 +433,24 @@ function Watching({ room }: { room: Room }) {
   useEffect(() => setAnother(false), [room.url]);
   useEffect(() => setVkManual(false), [room.url]);
   useEffect(() => {
-    if (!filmId) {
-      setFilmOwn(true);
-      return;
-    }
-    void listCinemaFilms()
-      .then((data) => {
-        const item = data.films.find((f) => f.id === filmId);
-        setFilmOwn(item ? item.own !== false : true);
-      })
-      .catch(() => setFilmOwn(true));
+    setFilmOwn(false);
+    setConfirmDeleteFilm(false);
+    if (!filmId) return;
+    let live = true;
+    void api<{ own?: boolean }>('GET', `/api/cinema/films/${filmId}/meta`)
+      .then((meta) => { if (live) setFilmOwn(meta.own !== false); })
+      .catch(() => {});
+    return () => { live = false; };
   }, [filmId]);
 
   const player = (
     <div className={`player ${file ? 'player-file' : ''}`}>
-      {room.link.source === 'youtube' ? (
+      {room.link?.source === 'youtube' ? (
         <YouTubePlayer link={room.link} />
-      ) : room.link.source === 'vk' ? (
+      ) : room.link?.source === 'vk' ? (
         <VkPlayer link={room.link} onManual={setVkManual} />
       ) : filmId ? (
-        <HostedPlayer filmId={filmId} />
+        <HostedPlayer key={filmId} filmId={filmId} />
       ) : (
         <div className="player-error">Фильм не открылся. Попросите открыть кино заново.</div>
       )}
@@ -512,7 +521,7 @@ function Watching({ room }: { room: Room }) {
             cinemaLinksEnabled ? (
               <LinkForm compact />
             ) : (
-              <UploadForm compact />
+              <Library compact />
             )
           ) : (
             <button type="button" className="btn block" onClick={() => setAnother(true)}>
@@ -611,11 +620,12 @@ export function CinemaScreen() {
   const invite = useCinema((s) => s.invite);
   const watchFile = joined && !!cinemaFilmIdFromRoom(room);
   const full = useSyncExternalStore(subscribeCinemaFull, cinemaFull, cinemaFull);
+  const active = useApp((s) => s.tab === 'cinema');
 
   useEffect(() => watchCinemaFullscreen(), []);
   useEffect(() => {
-    if (!joined && cinemaFull()) exitCinemaFull();
-  }, [joined]);
+    if ((!joined || !active) && cinemaFull()) exitCinemaFull();
+  }, [joined, active]);
 
   return (
     <div className={`screen cinema ${full ? 'film-full' : ''} ${watchFile ? 'watch-file' : ''}`}>

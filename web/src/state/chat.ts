@@ -10,6 +10,8 @@ import { SocketError, socket } from '../lib/socket.ts';
 import { encryptToCache, uploadFromCache } from './media.ts';
 import { getKey, myId, pairId } from './session.ts';
 import { notifyMessage } from '../lib/notify.ts';
+import { useCall } from './call.ts';
+import { useViewer } from './viewer.ts';
 import { app, toast } from './store.ts';
 
 export type Content =
@@ -123,9 +125,13 @@ const pendingWire = (m: OutgoingMessage): WireMessage => ({
 // ——— Загрузка ———
 
 let loading: Promise<void> | null = null;
+let generation = 0;
+let syncId = 0;
+let retryTimer = 0;
 
 /** Сначала показываем кэш с телефона, потом сверяемся с сервером. */
 export function loadChat(): Promise<void> {
+  const epoch = generation;
   loading ??= (async () => {
     const cached = await messageCache.all().catch(() => []);
     const queued = (await outbox.all().catch(() => [])) as OutboxItem[];
@@ -133,10 +139,15 @@ export function loadChat(): Promise<void> {
       ...cached.map((w) => decode(w)),
       ...queued.map((m) => decode(pendingWire(m), 'sending')),
     ]);
-    useChat.setState({ messages: sortMessages(list), loaded: true, hasMore: cached.length > 0 });
+    if (epoch !== generation) return;
+    const byId = new Map<string, ChatMessage>();
+    for (const m of [...list, ...useChat.getState().messages]) {
+      if (!byId.has(m.id) || m.seq !== PENDING_SEQ) byId.set(m.id, m);
+    }
+    useChat.setState({ messages: sortMessages([...byId.values()]), loaded: true, hasMore: cached.length > 0 });
     await syncChat();
   })().finally(() => {
-    loading = null;
+    if (epoch === generation) loading = null;
   });
   return loading;
 }
@@ -144,6 +155,8 @@ export function loadChat(): Promise<void> {
 /** Свежая страница с сервера. Если между ней и кэшем дыра, кэш заменяется. */
 export async function syncChat(): Promise<void> {
   if (!app().partner) return;
+  const sync = ++syncId;
+  const initial = new Map(useChat.getState().messages.map((m) => [m.id, m]));
   let page: { messages: WireMessage[]; hasMore: boolean };
   try {
     page = await api('GET', `/api/messages?limit=${PAGE}`);
@@ -151,36 +164,37 @@ export async function syncChat(): Promise<void> {
     return; // нет сети: остаёмся на кэше
   }
   const fresh = await Promise.all(page.messages.map((w) => decode(w)));
-  const current = useChat.getState().messages;
-  const known = current.filter((m) => m.seq !== PENDING_SEQ);
-  const pending = current.filter((m) => m.seq === PENDING_SEQ && !fresh.some((f) => f.id === m.id));
-  const lastKnown = known.at(-1)?.seq ?? 0;
-  const firstFresh = fresh[0]?.seq ?? 0;
-  const freshIds = new Set(fresh.map((m) => m.id));
-
-  if (!fresh.length) {
-    // На сервере пусто: переписку удалили.
-    await messageCache.clear().catch(() => {});
-    useChat.setState({ messages: pending, hasMore: false, loaded: true });
-  } else if (page.hasMore && firstFresh > lastKnown + 1 && known.length) {
-    await messageCache.clear().catch(() => {});
-    useChat.setState({ messages: sortMessages([...fresh, ...pending]), hasMore: true, loaded: true });
-  } else {
-    // Сообщения, которых на сервере в этом окне уже нет, из ленты уходят.
-    const older = known.filter((m) => m.seq < firstFresh && !freshIds.has(m.id));
-    useChat.setState({
-      messages: sortMessages([...older, ...fresh, ...pending]),
-      hasMore: older.length ? useChat.getState().hasMore : page.hasMore,
-      loaded: true,
-    });
+  if (sync !== syncId) return;
+  const current = useChat.getState();
+  const ids = new Set(fresh.map((m) => m.id));
+  const overlap = fresh.some((m) => initial.get(m.id)?.seq === m.seq);
+  const older = page.hasMore && overlap
+    ? current.messages.filter((m) => m.seq < fresh[0]!.seq && !ids.has(m.id)) : [];
+  const merged = new Map([...older, ...fresh].map((m) => [m.id, m]));
+  for (const m of current.messages) {
+    if (m.seq === PENDING_SEQ) {
+      if (!ids.has(m.id)) merged.set(m.id, m);
+    } else if (initial.get(m.id) !== m) {
+      const server = merged.get(m.id);
+      if (!server || m.deletedAt || (!server.deletedAt && (m.editedAt ?? 0) >= (server.editedAt ?? 0))) merged.set(m.id, m);
+    }
   }
-  await messageCache.put(page.messages).catch(() => {});
+  useChat.setState({
+    messages: sortMessages([...merged.values()]),
+    hasMore: older.length ? current.hasMore : page.hasMore, loaded: true,
+  });
+  if (!overlap && initial.size) await messageCache.clear().catch(() => {});
+  if (sync !== syncId) return;
+  const cache = [...merged.values()].filter((m) => m.seq !== PENDING_SEQ && (ids.has(m.id) || initial.get(m.id) !== m))
+    .map(({ content: _content, local: _local, ...wire }) => wire);
+  await messageCache.put(cache).catch(() => {});
   void messageCache.trim().catch(() => {});
   acknowledge();
   void flushOutbox();
 }
 
 export async function loadOlder(): Promise<void> {
+  const epoch = generation;
   const s = useChat.getState();
   const first = s.messages.find((m) => m.seq !== PENDING_SEQ);
   if (!s.hasMore || s.loadingOlder || !first) return;
@@ -190,7 +204,9 @@ export async function loadOlder(): Promise<void> {
       'GET',
       `/api/messages?before=${first.seq}&limit=${PAGE}`,
     );
-    upsert(await Promise.all(page.messages.map((w) => decode(w))));
+    const older = await Promise.all(page.messages.map((w) => decode(w)));
+    if (epoch !== generation) return;
+    upsert(older);
     useChat.setState({ hasMore: page.hasMore });
   } catch (e) {
     if (!(e instanceof ApiError && e.offline)) toast('Не удалось загрузить историю');
@@ -200,6 +216,10 @@ export async function loadOlder(): Promise<void> {
 }
 
 export function resetChat(): void {
+  generation++;
+  syncId++;
+  loading = null;
+  clearTimeout(retryTimer);
   useChat.setState({ messages: [], hasMore: false, loaded: false, loadingOlder: false });
 }
 
@@ -208,8 +228,12 @@ export function resetChat(): void {
 /** Чат сейчас действительно перед глазами. */
 export function chatVisible(): boolean {
   const s = app();
+  const call = useCall.getState();
   return (
-    document.visibilityState === 'visible' && s.phase === 'ready' && (s.tab === 'chat' || s.cinemaChat)
+    document.visibilityState === 'visible' && s.phase === 'ready' &&
+    !s.links.length && !useViewer.getState().items.length &&
+    (call.phase === 'idle' || call.minimized) &&
+    (s.tab === 'chat' || (s.tab === 'cinema' && s.cinemaChat))
   );
 }
 
@@ -235,13 +259,13 @@ export function acknowledge(): void {
 }
 
 export function unreadCount(messages: ChatMessage[], me: string | undefined): number {
-  return messages.filter((m) => m.senderId && m.senderId !== me && !m.readAt && m.seq !== PENDING_SEQ).length;
+  return messages.filter((m) => m.senderId && m.senderId !== me && !m.deletedAt && !m.readAt && m.seq !== PENDING_SEQ).length;
 }
 
 export function markListened(id: string): void {
   const m = useChat.getState().messages.find((x) => x.id === id);
   if (!m || m.listenedAt || m.senderId === app().me?.id) return;
-  socket.send({ t: 'message:listened', id });
+  if (!socket.send({ t: 'message:listened', id })) return;
   upsert([{ ...m, listenedAt: Date.now() }]);
 }
 
@@ -313,22 +337,32 @@ export async function handleChatEvent(ev: ServerEvent): Promise<void> {
 // ——— Отправка ———
 
 async function deliver(item: OutboxItem): Promise<void> {
+  const epoch = generation;
   const { upload, ...message } = item;
   try {
     if (upload) await uploadFromCache(upload);
+    if (epoch !== generation) return;
     const res = socket.open
       ? await socket.request<{ message: WireMessage }>({ t: 'message:send', message })
       : await api<{ message: WireMessage }>('POST', '/api/messages', message);
     await outbox.del(item.id).catch(() => {});
-    upsert([await decode(res.message)]);
+    const confirmed = await decode(res.message);
+    if (epoch !== generation) return;
+    upsert([confirmed]);
     void messageCache.put([res.message]).catch(() => {});
   } catch (e) {
-    const offline = (e instanceof SocketError && e.offline) || (e instanceof ApiError && e.offline);
+    if (epoch !== generation) return;
+    const offline = (e instanceof SocketError && (e.offline || e.code === 'rate')) ||
+      (e instanceof ApiError && (e.offline || e.status === 429 || e.status >= 500));
     // Без сети сообщение остаётся в ленте и уйдёт само, когда сеть вернётся.
-    if (offline) return;
+    if (offline) {
+      clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(() => void flushOutbox(), 10_000);
+      return;
+    }
     await outbox.del(item.id).catch(() => {});
     const m = useChat.getState().messages.find((x) => x.id === item.id);
-    if (m) upsert([{ ...m, local: 'failed' }]);
+    if (m?.seq === PENDING_SEQ) upsert([{ ...m, local: 'failed' }]);
     toast(e instanceof Error && e.message ? e.message : 'Сообщение не отправлено');
   }
 }
@@ -338,9 +372,17 @@ let flushing = false;
 export async function flushOutbox(): Promise<void> {
   if (flushing) return;
   flushing = true;
+  const epoch = generation;
   try {
     const items = ((await outbox.all().catch(() => [])) as OutboxItem[]).sort((a, b) => a.clientTs - b.clientTs);
-    for (const item of items) await deliver(item);
+    for (const item of items) {
+      if (epoch !== generation) break;
+      if (useChat.getState().messages.some((m) => m.id === item.id && m.seq !== PENDING_SEQ)) {
+        await outbox.del(item.id).catch(() => {});
+        continue;
+      }
+      await deliver(item);
+    }
   } finally {
     flushing = false;
   }
@@ -471,8 +513,10 @@ export async function sendAttachments(items: Prepared[], caption: string): Promi
 export async function retry(id: string): Promise<void> {
   const m = useChat.getState().messages.find((x) => x.id === id);
   if (!m || m.local !== 'failed' || m.content.kind === 'system' || m.content.kind === 'broken' || m.content.kind === 'deleted') return;
-  useChat.setState({ messages: useChat.getState().messages.filter((x) => x.id !== id) });
-  const { kind, ...payload } = m.content;
-  const upload = 'media' in payload ? payload.media : undefined;
-  await send(kind, payload as Payload, upload);
+  if (m.kind === 'system' || !m.iv) return;
+  const item: OutboxItem = { id, kind: m.kind, body: m.body, iv: m.iv, clientTs: m.clientTs };
+  if ('media' in m.content) item.upload = m.content.media;
+  upsert([{ ...m, local: 'sending' }]);
+  await outbox.put(item).catch(() => {});
+  await deliver(item);
 }

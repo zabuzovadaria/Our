@@ -671,7 +671,9 @@ export function MiniCall() {
     const r = box.current?.parentElement?.getBoundingClientRect();
     return { left: r?.left ?? 0, top: r?.top ?? 0, w: r?.width ?? window.innerWidth, h: r?.height ?? window.innerHeight };
   };
-  const clampY = (y: number, h: number) => Math.min(h - MINI_H - MINI_GAP, Math.max(MINI_GAP, y));
+  const compact = !showRemote && !showSelf;
+  const clampY = (y: number, h: number) =>
+    Math.max(MINI_GAP, Math.min(h - (compact ? 40 : MINI_H) - MINI_GAP, y));
   const sideX = (side: MiniSpot['side'], w: number) => (side === 'left' ? MINI_GAP : w - MINI_W - MINI_GAP);
 
   // Окно встаёт туда, где его оставили, и не уезжает за край при повороте телефона.
@@ -684,7 +686,7 @@ export function MiniCall() {
     place();
     window.addEventListener('resize', place);
     return () => window.removeEventListener('resize', place);
-  }, []);
+  }, [compact]);
 
   const drop = () => {
     const d = drag.current;
@@ -707,7 +709,7 @@ export function MiniCall() {
   return (
     <div
       ref={box}
-      className={`mini-call ${showRemote ? 'with-video' : ''} ${dragging ? 'dragging' : ''}`}
+      className={`mini-call ${compact ? 'audio-only' : ''} ${showRemote ? 'with-video' : ''} ${dragging ? 'dragging' : ''}`}
       style={pos ? { left: pos.x, top: pos.y, right: 'auto' } : undefined}
       role="button"
       tabIndex={0}
@@ -771,7 +773,7 @@ export function MiniCall() {
         <StreamVideo stream={c.local} tick={c.tick} className={`mini-self ${c.facing === 'user' ? 'mirror' : ''}`} />
       )}
       <span className="mini-label">
-        {c.phase === 'active' ? (c.reconnecting ? 'нет связи…' : `на связи · ${clock}`) : 'вызов…'}
+        {c.phase === 'active' ? (c.reconnecting ? 'нет связи…' : `на связи · ${clock}`) : c.phase === 'connecting' ? 'соединяем…' : 'вызов…'}
       </span>
     </div>
   );

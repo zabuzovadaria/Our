@@ -49,7 +49,6 @@ class Socket {
   private bumpLive(): void {
     if (!this.open) return;
     this.pingMiss = 0;
-    for (const fn of this.statusListeners) fn(true);
   }
 
   serverNow(): number {
@@ -143,6 +142,7 @@ class Socket {
     let opened = false;
 
     ws.onopen = () => {
+      if (this.ws !== ws) return;
       opened = true;
       this.attempt = 0;
       this.pingMiss = 0;
@@ -163,6 +163,7 @@ class Socket {
       }, 25_000);
     };
     ws.onmessage = (e) => {
+      if (this.ws !== ws) return;
       this.bumpLive();
       let ev: ServerEvent;
       try {

@@ -63,8 +63,13 @@ export function watchCinemaFullscreen(): () => void {
   w.__enterCinemaFull = () => setCinemaFull(true);
   w.__exitCinemaFull = () => exitCinemaFull();
   w.__cinemaFullOn = () => on;
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && on) exitCinemaFull();
+  };
+  document.addEventListener('keydown', onKey);
   document.addEventListener('fullscreenchange', onFs);
   return () => {
+    document.removeEventListener('keydown', onKey);
     document.removeEventListener('fullscreenchange', onFs);
     setCinemaFull(false);
   };

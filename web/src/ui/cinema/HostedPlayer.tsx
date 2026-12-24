@@ -1,7 +1,7 @@
 // Свой плеер: файл с сервера, синхрон как у YouTube, управление поверх видео.
 import { useEffect, useRef, useState } from 'react';
 import { mmss } from '../../lib/format.ts';
-import { cinemaFilmPlaySrc } from '../../lib/cinema-film.ts';
+import { cinemaFilmPlaySrc, cinemaFilmStreamUrl } from '../../lib/cinema-film.ts';
 import { errorText } from '../../state/store.ts';
 import { pushRoom, useCinema } from '../../state/cinema.ts';
 import { attachPlayer, jumpFilm, toggleFilm } from './controls.ts';
@@ -29,6 +29,8 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
   const [time, setTime] = useState(0);
   const [ui, setUi] = useState(true);
   const [src, setSrc] = useState('');
+  const [blocked, setBlocked] = useState(false);
+  const [buffering, setBuffering] = useState(false);
   const [reloadNonce, setReloadNonce] = useState(0);
   const opened = useRef(false);
   const volume = useCinema((s) => s.filmVolume);
@@ -45,6 +47,7 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
   const markOpened = () => {
     if (opened.current) return;
     opened.current = true;
+    setError('');
     setReady(true);
   };
 
@@ -53,6 +56,10 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
     opened.current = false;
     setReady(false);
     setError('');
+    setBlocked(false);
+    setBuffering(false);
+    setNeedTap(false);
+    scrub.current = false;
     setDuration(0);
     setTime(0);
     setSrc('');
@@ -71,9 +78,15 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
   }, [filmId, reloadNonce]);
 
   useEffect(() => {
+    if (!buffering || !playing || stalled || error || blocked) return;
+    const timeout = window.setTimeout(() => {
+      if ((video.current?.readyState ?? 0) < 3) setError('Видео не загружается. Проверьте подключение и повторите попытку.');
+    }, 30_000);
+    return () => clearTimeout(timeout);
+  }, [buffering, playing, stalled, error, blocked]);
+
+  useEffect(() => {
     if (!src) return;
-    opened.current = false;
-    setReady(false);
     const loadTimer = window.setTimeout(() => {
       if (!opened.current) {
         setError('Фильм долго открывается. Лучше MP4 (H.264). Нажмите «Повторить» или попросите перезагрузить файл.');
@@ -106,7 +119,7 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
     const adapter = {
       state: () => mapState(el),
       time: () => el.currentTime || 0,
-      play: () => el.play().catch(() => {}),
+      play: () => playLocal(el),
       pause: () => el.pause(),
       seek: (t: number) => {
         el.currentTime = t;
@@ -115,7 +128,7 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
     const s = startSync(adapter, setNeedTap);
     sync.current = s;
     const detach = attachPlayer({
-      play: () => el.play().catch(() => {}),
+      play: () => playLocal(el),
       pause: () => el.pause(),
       seek: (t) => {
         el.currentTime = t;
@@ -140,12 +153,33 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
     };
   }, [ready, filmId]);
 
+  function playLocal(el: HTMLVideoElement) {
+    void el.play().catch((e) => {
+      if (el !== video.current) return;
+      if (e.name === 'NotAllowedError') setBlocked(true);
+      else if (e.name !== 'AbortError') setError('Не удалось запустить фильм. Нажмите «Повторить».');
+    });
+  }
+
+  const resumeHere = playing && (blocked || needTap);
   const onVideoTap = () => {
     noteFilmGesture();
     bumpUi();
-    if (stalled) return;
-    void toggleFilm();
-    window.setTimeout(() => sync.current?.poke(), 300);
+    const el = video.current;
+    if (stalled || !src || !el || error) return;
+    if (!ready || (resumeHere && el.paused)) {
+      // При запрете автозапуска первое касание запускает видео только здесь.
+      playLocal(el);
+      if (!playing) void pushRoom({ status: 'playing', t: el.currentTime || 0 });
+      return;
+    }
+    if (el.ended) {
+      el.currentTime = 0;
+      playLocal(el);
+      void pushRoom({ status: 'playing', t: 0 });
+      return;
+    }
+    toggleFilm();
   };
 
   const seekAbsolute = (t: number) => {
@@ -162,12 +196,20 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
     <div className="player-hosted">
       <video
         ref={video}
-        key={filmId}
+        key={src || filmId}
         className="player-video"
         src={src || undefined}
         playsInline
         preload="auto"
+        onWaiting={() => setBuffering(true)}
+        onPlaying={() => { setBuffering(false); setBlocked(false); setNeedTap(false); markOpened(); }}
+        onEnded={(e) => {
+          const room = useCinema.getState().room;
+          if (room?.status === 'playing') void pushRoom({ status: 'paused', t: e.currentTarget.currentTime });
+          setUi(true);
+        }}
         onLoadedMetadata={(e) => {
+          markOpened();
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setDuration(d);
         }}
@@ -177,24 +219,34 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
           markOpened();
         }}
         onCanPlay={(e) => {
+          setBuffering(false);
           const d = e.currentTarget.duration;
           if (Number.isFinite(d) && d > 0) setDuration(d);
           markOpened();
         }}
         onError={(e) => {
+          if (!src) return;
           const code = e.currentTarget.error?.code;
+          const direct = cinemaFilmStreamUrl(filmId);
+          if (src !== direct && !opened.current && (code === 2 || code === 4)) {
+            setSrc(direct);
+            return;
+          }
+          opened.current = true;
           if (code === 4) setError('Этот формат не поддерживается. Загрузите MP4 (H.264).');
           else setError('Фильм не открылся. Нажмите «Повторить» или проверьте сеть.');
         }}
       />
       <button
         type="button"
-        className={`player-video-hit ${ui ? 'under-osd' : ''}`}
+        className={`player-video-hit ${ui || !playing || resumeHere ? 'under-osd' : ''}`}
         aria-label="Пауза или воспроизведение"
         onClick={onVideoTap}
       />
       {!error && !ready && <div className="player-hint player-hint-float">{src ? 'Загружаем фильм…' : 'Подключаем к серверу…'}</div>}
-      {needTap && !error && ui && <div className="player-hint player-hint-float">Нажмите ▶ на панели</div>}
+      {buffering && playing && !stalled && ready && !error && !resumeHere &&
+        <div className="player-hint player-hint-float">Подгружаем видео…</div>}
+      {resumeHere && !error && <div className="player-hint player-hint-float">Нажмите ▶ на панели</div>}
       {error && (
         <div className="player-error">
           {error}
@@ -204,7 +256,7 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
         </div>
       )}
       <div
-        className={`player-osd ${ui ? 'show' : ''}`}
+        className={`player-osd ${ui || !playing || resumeHere ? 'show' : ''}`}
         onPointerDown={(e) => e.stopPropagation()}
         onPointerMove={bumpUi}
       >
@@ -220,6 +272,8 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
             scrub.current = true;
             bumpUi();
           }}
+          onLostPointerCapture={() => { scrub.current = false; }}
+          onPointerCancel={() => { scrub.current = false; }}
           onPointerUp={() => {
             scrub.current = false;
           }}
@@ -234,15 +288,11 @@ export function HostedPlayer({ filmId }: { filmId: string }) {
           <button
             type="button"
             className="player-osd-btn main"
-            disabled={stalled}
-            onClick={() => {
-              noteFilmGesture();
-              bumpUi();
-              void toggleFilm();
-            }}
-            aria-label={playing ? 'Пауза' : 'Смотреть'}
+            disabled={stalled || !src || !!error}
+            onClick={onVideoTap}
+            aria-label={playing && !resumeHere ? 'Пауза' : 'Смотреть'}
           >
-            {playing ? <IconPause size={28} /> : <IconPlay size={28} />}
+            {playing && !resumeHere ? <IconPause size={28} /> : <IconPlay size={28} />}
           </button>
           <button
             type="button"

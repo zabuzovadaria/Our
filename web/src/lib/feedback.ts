@@ -79,7 +79,7 @@ export function heartHaptic(
     return;
   }
   if (canVibrate() && opts.vibration) vibrate(pattern);
-  else if (opts.sound) heartSound();
+  if (opts.sound) heartSound();
 }
 
 export function vibrate(pattern: number | number[]): void {

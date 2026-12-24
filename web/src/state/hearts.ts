@@ -43,7 +43,7 @@ export function receivePulse(on: boolean): void {
   beat();
   partnerTimer = window.setInterval(beat, BEAT_MS);
   // Если «стоп» потерялся по дороге, пульс всё равно не будет вечным.
-  partnerStop = window.setTimeout(() => receivePulse(false), PULSE_MAX_MS + 1500);
+  partnerStop = window.setTimeout(() => receivePulse(false), PULSE_MAX_MS);
 }
 
 /** Короткое нажатие: одно сердечко. */
